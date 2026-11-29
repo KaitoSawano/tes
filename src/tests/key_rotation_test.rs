@@ -150,19 +150,22 @@ fn a_key_that_was_already_used_cannot_sign_again() {
         assert_eq!(chain.state.auth_hash_of(&from), Some(key1_hash.to_vec()));
         assert_eq!(chain.nonce_of(&from), 1);
 
-        // Nonce 1 signed with the OLD key 0 is refused (E011) ...
+        // Computed first: a call cannot borrow `chain` mutably and read its height at once.
+        let block_height = chain.height() + 1;
+
+        // Nonce 1 signed with the OLD key 0 is refused (E017) ...
         let stale = forged_tx(&kp, &from, &to, 1, 0, 2);
         let err = validation::validate_transaction(&chain, &stale).expect_err("old key must fail");
-        assert_eq!(err.code, "E011");
+        assert_eq!(err.code, "E017");
         // ... also by the block-level rules.
-        let err = validation::validate_block_transactions(&mut chain, &[stale], chain.height() + 1)
+        let err = validation::validate_block_transactions(&mut chain, &[stale], block_height)
             .expect_err("old key must fail in a block");
-        assert_eq!(err.code, "E011");
+        assert_eq!(err.code, "E017");
 
         // The same transaction signed with the right key 1 is accepted.
         let good = wallet_tx(&kp, &from, &to, 1);
         assert!(validation::validate_transaction(&chain, &good).is_ok());
-        assert!(validation::validate_block_transactions(&mut chain, &[good], chain.height() + 1).is_ok());
+        assert!(validation::validate_block_transactions(&mut chain, &[good], block_height).is_ok());
 
         // Replaying transaction 0 fails on the nonce, and its key is gone too.
         assert!(validation::validate_transaction(&chain, &first).is_err());
@@ -209,7 +212,7 @@ fn a_foreign_key_cannot_spend_the_account() {
         // Valid signature, but the key does not hash to the sender's auth hash.
         let tx = forged_tx(&thief, &from, &to, 0, 0, 1);
         assert!(tx.verify_signature());
-        assert_eq!(validation::validate_transaction(&chain, &tx).unwrap_err().code, "E011");
+        assert_eq!(validation::validate_transaction(&chain, &tx).unwrap_err().code, "E017");
     });
 }
 
@@ -226,7 +229,7 @@ fn a_block_may_carry_a_chain_of_rotating_transactions_but_not_a_reused_key() {
         // Same nonces, but the second transaction reuses key 0 instead of key 1.
         let bad = vec![wallet_tx(&kp, &from, &to, 0), forged_tx(&kp, &from, &to, 1, 0, 2)];
         let err = validation::validate_block_transactions(&mut chain, &bad, height).unwrap_err();
-        assert_eq!(err.code, "E011");
+        assert_eq!(err.code, "E017");
     });
 }
 

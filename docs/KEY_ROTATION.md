@@ -24,7 +24,7 @@
 | `next_auth_hash`, signing digest, `sign` | `src/transaction.rs` |
 | `auth_hash` field and RLP encoding (5 items when empty, 6 otherwise) | `src/storage/account.rs` |
 | rotation in the same account write as the payment | `StateDB::apply_transaction_with_auth` |
-| mempool / block / candidate rules (E011, E016) | `src/validation.rs` |
+| mempool / block / candidate rules (E011, E016, E017) | `src/validation.rs` |
 | pending-aware expected key | `Blockchain::pending_auth_hash_of` |
 
 ## Wallet recovery

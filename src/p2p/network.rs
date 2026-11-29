@@ -75,9 +75,11 @@ const MAX_HEADERS_RESPONSE_BYTES: usize = 6 * 1024 * 1024;
 /// the peer that sent it is not disconnected. The codes are:
 /// - E021: insufficient mature balance
 /// - E022: invalid nonce
+/// - E017: public key is not the account's active auth hash (key rotation
+///   state, which differs between forks just like the nonce)
 /// - E900: reorganization failed (for example, the side branch is not
 ///   consistent with the state that would be rolled back to)
-const STATE_MISMATCH_CODES: &[&str] = &["E021", "E022", "E900"];
+const STATE_MISMATCH_CODES: &[&str] = &["E021", "E022", "E017", "E900"];
 
 /// Return true when orphan-related debug logging is enabled. The
 /// default is off, matching the reference node's behaviour where

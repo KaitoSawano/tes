@@ -28,7 +28,10 @@ pub fn pubkey_hash20(public_key: &[u8]) -> Result<[u8; AUTH_HASH_SIZE], String> 
         ));
     }
 
-    let payload = [public_key, b"addr"].concat();
+    // key bytes followed by the domain tag (explicit buffer, no mixed array types)
+    let mut payload: Vec<u8> = Vec::with_capacity(public_key.len() + 4);
+    payload.extend_from_slice(public_key);
+    payload.extend_from_slice(b"addr");
     let digest = sha3_256(&payload);
     digest
         .get(..AUTH_HASH_SIZE)

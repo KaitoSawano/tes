@@ -324,8 +324,10 @@ pub fn rule_auth_hash_with(tx: &Transaction, expected: &[u8]) -> Result<(), Vali
     let presented = address::pubkey_hash20(&tx.public_key)
         .map_err(|_| ValidationError::new("E011", "public key has the wrong size"))?;
     if presented.as_slice() != expected {
+        // E017 depends on the chain state (like the nonce rule E022), so peers
+        // on another fork are not treated as misbehaving (see STATE_MISMATCH_CODES).
         return Err(ValidationError::new(
-            "E011",
+            "E017",
             format!(
                 "public key does not match the active auth hash of {}",
                 tx.from
