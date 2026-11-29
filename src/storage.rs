@@ -160,7 +160,22 @@ pub fn load_chain() -> std::io::Result<Blockchain> {
     }
 
     if blocks.is_empty() {
-        return Ok(Blockchain::new());
+        let mut fresh = Blockchain::new();
+        // BUG FIX: a state database that survived the loss of the block store
+        // (for example after "remove the block data and resync") must not be
+        // paired with a chain that holds only the genesis block. Its accounts
+        // belong to blocks this node no longer has, so the next block would be
+        // applied on a wrong state: a permanent bad-state-root from every peer,
+        // or a silent fork below the state-root activation height.
+        let genesis_hash = fresh.chain[0].hash.clone();
+        let stale_tip = match fresh.state.tip() {
+            Some(t) => t.height != 0 || t.hash != genesis_hash,
+            None => false,
+        };
+        if stale_tip || fresh.state.account_count() > 1 {
+            rebuild_state_upto(&mut fresh, 0).map_err(Error::other)?;
+        }
+        return Ok(fresh);
     }
 
     // If the stored chain still does not start with genesis, reconstruct

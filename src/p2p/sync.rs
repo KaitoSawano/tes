@@ -492,44 +492,57 @@ impl SyncState {
     /// further orphans. This is repeated by the caller until the pool
     /// stops yielding new blocks.
     ///
-    /// A block is considered known when it is on the active chain, in
-    /// the side chain pool, or in the orphan pool itself. Treating
-    /// orphan parents as known lets a whole chain of orphans be drained
-    /// in a single call once the missing ancestor arrives.
+    /// A block is considered known when it is on the active chain or in
+    /// the side chain pool. An orphan whose parent is another orphan
+    /// becomes connectable in a later pass of this call, as soon as that
+    /// parent has itself been released, so a whole chain of orphans is
+    /// drained in a single call once the missing ancestor arrives. The
+    /// result is always in parent-before-child order.
     pub fn take_connectable_orphans(&mut self, chain: &Blockchain) -> Vec<(String, OrphanBlock)> {
         self.prune_old_orphans();
 
-        let mut ready = Vec::new();
-        let mut still_pending = VecDeque::new();
-
-        // Collect the hashes of every block that is currently known:
-        // the active chain, the side chain pool, and the orphans that
-        // are about to be processed in this call. An orphan whose parent
-        // is another orphan is therefore connectable in the same pass.
+        // Collect the hashes of every block that is really known:
+        // the active chain and the side chain pool.
+        // BUG FIX (node hang): the orphan pool used to be counted as known
+        // too. A child whose parent was itself still an orphan was then
+        // returned as "ready", `drain_orphans` could not find the parent,
+        // put the child back, and the next pass returned it again, forever.
+        // The node spun at 100% CPU while it held the chain write lock.
         let mut known: std::collections::HashSet<String> =
             chain.chain.iter().map(|b| b.hash.clone()).collect();
         for hash in self.side_chain_pool.keys() {
             known.insert(hash.clone());
         }
-        for hash in self.orphan_pool.keys() {
-            known.insert(hash.clone());
-        }
 
-        while let Some(hash) = self.orphan_order.pop_front() {
-            let entry = match self.orphan_pool.remove(&hash) {
-                Some(e) => e,
-                None => continue,
-            };
-            if known.contains(&entry.block.previous_hash) {
-                self.orphan_added_at.remove(&hash);
-                ready.push((hash, entry));
-            } else {
-                still_pending.push_back(hash.clone());
-                self.orphan_pool.insert(hash, entry);
+        let mut ready = Vec::new();
+        loop {
+            let mut progressed = false;
+            let mut still_pending = VecDeque::new();
+
+            while let Some(hash) = self.orphan_order.pop_front() {
+                let entry = match self.orphan_pool.remove(&hash) {
+                    Some(e) => e,
+                    None => continue,
+                };
+                if known.contains(&entry.block.previous_hash) {
+                    // From now on this orphan is a known parent too, so its own
+                    // children are released in the next pass.
+                    known.insert(hash.clone());
+                    self.orphan_added_at.remove(&hash);
+                    ready.push((hash, entry));
+                    progressed = true;
+                } else {
+                    still_pending.push_back(hash.clone());
+                    self.orphan_pool.insert(hash, entry);
+                }
+            }
+
+            self.orphan_order = still_pending;
+            // Repeat while a pass released at least one orphan: its children may follow.
+            if !progressed || self.orphan_order.is_empty() {
+                break;
             }
         }
-
-        self.orphan_order = still_pending;
         ready
     }
 
@@ -989,7 +1002,9 @@ fn orphan_debug_enabled() -> bool {
 /// `XEPAY_DEBUG_ORPHANS=1` to enable it.
 fn drain_orphans(chain: &mut Blockchain, sync_state: &mut SyncState) {
     let debug = orphan_debug_enabled();
-    loop {
+    // Safety net against an endless loop: every useful pass releases at least
+    // one orphan, so more passes than the pool can hold are never needed.
+    for _ in 0..=MAX_ORPHAN_BLOCKS {
         let ready = sync_state.take_connectable_orphans(chain);
         if ready.is_empty() {
             return;
