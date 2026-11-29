@@ -174,8 +174,8 @@ pub const MIN_RELAY_FEE_PER_BYTE: u64 = 1;
 /// floor of the suggested fee; under congestion the suggestion rises above
 /// it, like a classic fee market.
 pub const DEFAULT_FEE_ALD: u64 = 1_000_000;
-/// Typical size of a signed transfer (ML-DSA-65 key + signature + fields).
-pub const TYPICAL_TX_SIZE_BYTES: u64 = 5_400;
+/// Typical size of a signed transfer (Ed25519 key + signature + next auth hash + fields).
+pub const TYPICAL_TX_SIZE_BYTES: u64 = 300;
 /// The mempool holds a backlog of up to 20 blocks worth of transactions.
 /// Beyond that a new transaction has to outbid the cheapest one.
 pub const MEMPOOL_MAX_TXS: usize = rules::MAX_TX_PER_BLOCK * 20;
@@ -467,6 +467,7 @@ impl Blockchain {
                         immature_rewards: BTreeMap::new(),
                         code: Vec::new(),
                         storage: BTreeMap::new(),
+                        auth_hash: Vec::new(),
                     },
                 )
                 .expect("failed to init genesis account");
@@ -576,6 +577,25 @@ impl Blockchain {
         }
     }
 
+    /// The auth hash a NEW transaction of `addr` with nonce `upto_nonce` must
+    /// present: the on-chain auth hash, advanced through the sender's pending
+    /// mempool transactions with lower nonces (each one announces the key of
+    /// the next). `None` when the address cannot be decoded.
+    pub fn pending_auth_hash_of(&self, addr: &str, upto_nonce: u64) -> Option<Vec<u8>> {
+        let mut auth = self.state.auth_hash_of(addr)?; // on-chain expectation
+        let mut nonce = self.nonce_of(addr); // first nonce that is not mined yet
+        while nonce < upto_nonce {
+            match self.mempool.iter().find(|t| t.from == addr && t.nonce == nonce) {
+                Some(t) => {
+                    auth = t.next_auth_hash.clone(); // that transaction rotates the key
+                    nonce = nonce.checked_add(1)?;
+                }
+                None => break, // gap: the nonce rule rejects such a transaction anyway
+            }
+        }
+        Some(auth)
+    }
+
     /// Total amount + fee (in ald) that the mempool already commits for
     /// `addr`. It is summed in u128 so that no mix of values can wrap.
     pub fn pending_spend_of(&self, addr: &str) -> u128 {
@@ -632,13 +652,14 @@ impl Blockchain {
             ));
         }
 
-        self.state.apply_transaction(
+        self.state.apply_transaction_with_auth(
             &tx.from,
             &tx.to,
             tx.amount,
             tx.fee,
             tx.nonce,
             self.height(),
+            &tx.next_auth_hash, // auto key-rotation: the sender's next key
         )?;
 
         Ok(())
@@ -651,13 +672,14 @@ impl Blockchain {
         if !self.addresses.contains(&tx.to) {
             self.addresses.push(tx.to.clone());
         }
-        self.state.apply_transaction(
+        self.state.apply_transaction_with_auth(
             &tx.from,
             &tx.to,
             tx.amount,
             tx.fee,
             tx.nonce,
             self.height(),
+            &tx.next_auth_hash, // auto key-rotation: the sender's next key
         )
     }
 
@@ -673,7 +695,7 @@ impl Blockchain {
     }
 
     pub fn tx_size_bytes(tx: &Transaction) -> usize {
-        let base = 32 + tx.from.len() + tx.to.len() + 8 + 8 + 8 + tx.public_key.len() + tx.signature.len();
+        let base = 32 + tx.from.len() + tx.to.len() + 8 + 8 + 8 + tx.public_key.len() + tx.signature.len() + tx.next_auth_hash.len();
         base + tx.note.len()
     }
 
@@ -1054,16 +1076,21 @@ impl Blockchain {
             }
             self.note_address(&tx.from);
             self.note_address(&tx.to);
+            // The same account write also rotates the sender's key: from now on
+            // only the key that hashes to `tx.next_auth_hash` may sign.
             self.state
-                .apply_transaction(&tx.from, &tx.to, tx.amount, tx.fee, tx.nonce, block.index)
+                .apply_transaction_with_auth(
+                    &tx.from,
+                    &tx.to,
+                    tx.amount,
+                    tx.fee,
+                    tx.nonce,
+                    block.index,
+                    &tx.next_auth_hash,
+                )
                 .map_err(|e| {
                     format!("failed to apply tx {} in block {}: {}", tx.txid, block.index, e)
                 })?;
-            // First spend reveals the public key: remember it so that later
-            // transactions of this sender can leave the key out.
-            if rules::pubkey_registry_active(block.index) && !tx.public_key.is_empty() {
-                self.state.register_pubkey(&tx.from, &tx.public_key)?;
-            }
         }
         self.note_address(&block.mined_for);
         self.state
@@ -1177,17 +1204,18 @@ impl Blockchain {
                     Some(nf) => {
                         if self
                             .state
-                            .apply_transaction(
-                                &tx.from, &tx.to, tx.amount, tx.fee, tx.nonce, next_index,
+                            .apply_transaction_with_auth(
+                                &tx.from,
+                                &tx.to,
+                                tx.amount,
+                                tx.fee,
+                                tx.nonce,
+                                next_index,
+                                &tx.next_auth_hash,
                             )
                             .is_ok()
                         {
                             fees = nf;
-                            if rules::pubkey_registry_active(next_index)
-                                && !tx.public_key.is_empty()
-                            {
-                                let _ = self.state.register_pubkey(&tx.from, &tx.public_key);
-                            }
                             true
                         } else {
                             false

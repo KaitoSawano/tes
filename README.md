@@ -1,10 +1,10 @@
 > A fast-block, post-quantum Layer-1 payment network written in Rust.
-> **ML-DSA-65** signatures, **SHA3-256** hashing, **Xephash** memory-hard proof of work.
+> **Ed25519** signatures with auto key-rotation, **SHA3-256** hashing, **Xephash** memory-hard proof of work.
 > **15-second target block time**, difficulty retargeted every 15 hours.
 
 ![language](https://img.shields.io/badge/language-Rust-orange)
 ![hash](https://img.shields.io/badge/hash-SHA3--256-green)
-![signatures](https://img.shields.io/badge/signatures-ML--DSA--65-blue)
+![signatures](https://img.shields.io/badge/signatures-Ed25519%20(auto%20key--rotation)-blue)
 ![consensus](https://img.shields.io/badge/consensus-Proof%20of%20Work%20(Xephash)-purple)
 
 ---
@@ -15,7 +15,7 @@
 It uses an account-based ledger, a Merkle Patricia Trie state root, LevelDB storage and a
 headers-first peer-to-peer protocol. It focuses on one job: fast, verifiable value transfer.
 
-* **Post-quantum signatures:** every transaction is signed with ML-DSA-65 (FIPS 204).
+* **Light, quantum-aware signatures:** every transaction is signed with Ed25519 (32-byte key, 64-byte signature). Auto key-rotation makes each public key single-use: a transaction announces the hash of the NEXT key, so a key is only exposed while it is being spent. The scheme is prepared for a Falcon-512 hard fork (`docs/FALCON_HARDFORK.md`).
 * **Memory-hard proof of work:** Xephash (SHA3-256 based) keeps verification light (a few milliseconds) while mining depends on memory bandwidth. See `docs/XEPHASH.md`.
 * **Verifiable by construction:** every block commits to its parent, to its transactions and to the full state (state root); nodes verify everything from genesis.
 * **Safe by design:** atomic state commits, crash recovery, overflow-checked arithmetic, a per-block money-conservation check and hard-coded checkpoints.

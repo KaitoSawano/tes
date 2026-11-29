@@ -1,7 +1,7 @@
 # XEPAY Wallet Guide
 
 The wallet file is `wallet.dat` in the data directory of the network. It holds
-ML-DSA-65 keys (32-byte seeds). There is no HD wallet: no standard for
+Ed25519 keys. The wallet stores one 32-byte master seed per address; key number `i` is derived from it (key number = transaction nonce). There is no HD wallet: no standard for
 hierarchical post-quantum key derivation exists yet, so it was removed.
 
 ## Addresses

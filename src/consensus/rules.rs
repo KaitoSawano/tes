@@ -254,11 +254,12 @@ pub fn state_root_active(height: u64) -> bool {
     height >= state_root_activation_height()
 }
 
-/// True when transactions may omit their public key if the sender's key
-/// is already registered on chain (saves ~1.9 KB per transaction).
-/// Uses the same activation height as the state root: one hard fork.
-pub fn pubkey_registry_active(height: u64) -> bool {
-    state_root_active(height)
+/// Always false: with Ed25519 auto key-rotation every transaction carries its
+/// own (32 byte) public key, because the key changes after each transaction and
+/// can therefore not be looked up in a registry. The registry code paths stay
+/// in place but are never taken.
+pub fn pubkey_registry_active(_height: u64) -> bool {
+    false
 }
 
 // ----------------------------------------------------------------------

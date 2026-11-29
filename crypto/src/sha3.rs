@@ -137,6 +137,8 @@ pub fn sha3_256(data: &[u8]) -> [u8; SHA3_256_OUTPUT_SIZE] {
 }
 
 /// Compute SHA3-256 of the given data, returning a lowercase hex string.
+/// Needs the `hex` crate, so it is only built with the `full` feature.
+#[cfg(feature = "full")]
 pub fn sha3_256_hex(data: &[u8]) -> String {
     let digest = sha3_256(data);
     hex::encode(digest)
@@ -208,6 +210,8 @@ impl Sha3_256 {
         out
     }
 
+    /// Hex variant of `finalize` (only built with the `full` feature).
+    #[cfg(feature = "full")]
     pub fn finalize_hex(self) -> String {
         hex::encode(self.finalize())
     }
@@ -227,7 +231,8 @@ impl Default for Sha3_256 {
     }
 }
 
-#[cfg(test)]
+// The tests use the hex helpers, so they need the `full` feature as well.
+#[cfg(all(test, feature = "full"))]
 mod tests {
     use super::*;
 

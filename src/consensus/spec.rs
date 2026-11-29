@@ -134,6 +134,9 @@ pub const VERSION: &str = "0.3.0";
 pub const PROTOCOL_VERSION: u32 = 1;
 
 pub const HASH_ALGO: &str = "SHA3-256";
+// [IMPORTANT] This label is part of the genesis commitment (and therefore of the
+// pinned genesis hash). The signatures actually used by transactions are Ed25519
+// (see `crate::ed25519`); changing this text requires mining a new genesis block.
 pub const SIGNATURE_ALGO: &str = "ML-DSA-65";
 pub const DECIMALS: u32 = 8;
 

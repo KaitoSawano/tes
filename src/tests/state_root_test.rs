@@ -10,6 +10,7 @@ fn acc(balance: u64) -> Account {
         immature_rewards: BTreeMap::new(),
         code: Vec::new(),
         storage: BTreeMap::new(),
+        auth_hash: Vec::new(),
     }
 }
 

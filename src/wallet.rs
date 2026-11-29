@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 use crate::datadir;
-use crate::dilithium::address;
-use crate::dilithium::keypair::KeyPair;
+use crate::ed25519::address;
+use crate::ed25519::keypair::KeyPair;
 use crate::utils::now_millis;
 use xepay_crypto::encryption;
 

@@ -11,7 +11,7 @@ pub mod blockchain;
 pub mod config;
 pub mod consensus;
 pub mod datadir;
-pub mod dilithium;
+pub mod ed25519;
 pub mod p2p;
 pub mod pow;
 pub mod rpc;

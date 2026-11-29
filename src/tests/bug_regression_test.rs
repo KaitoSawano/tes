@@ -55,8 +55,8 @@ fn bug_2_address_prefix_is_network_aware() {
 #[serial]
 fn bug_2_address_validation_uses_correct_prefix() {
     with_temp_datadir(|| {
-        use xepay::dilithium::address;
-        use xepay::dilithium::keypair::KeyPair;
+        use xepay::ed25519::address;
+        use xepay::ed25519::keypair::KeyPair;
 
         let chain = Blockchain::new();
         let kp = KeyPair::generate().expect("keypair generation failed");

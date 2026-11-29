@@ -539,6 +539,7 @@ impl Block {
             payload.push(0);
             payload.extend_from_slice(&tx.public_key);
             payload.extend_from_slice(&tx.signature);
+            payload.extend_from_slice(&tx.next_auth_hash); // empty for special transactions
         }
 
         sha3_256_hex(&payload)

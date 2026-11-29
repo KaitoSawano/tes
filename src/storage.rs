@@ -532,6 +532,7 @@ pub fn rebuild_state_upto(chain: &mut Blockchain, target_height: u64) -> Result<
             immature_rewards: BTreeMap::new(),
             code: Vec::new(),
             storage: BTreeMap::new(),
+            auth_hash: Vec::new(),
         },
     )?;
     let end = (target_height.min(usize::MAX as u64) as usize).min(chain.chain.len() - 1);

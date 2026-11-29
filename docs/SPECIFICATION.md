@@ -16,7 +16,7 @@ is right and this document has a bug.
 | Software version | 0.3.0 (Rust 1.75+, edition 2021) |
 | Consensus | Proof of Work, account-based ledger |
 | Hash function | SHA3-256 |
-| Signatures | ML-DSA-65 (FIPS 204): public key 1952 bytes, signature 3309 bytes, secret key = 32-byte seed |
+| Signatures | Ed25519 (RFC 8032, strict verification): public key 32 bytes, signature 64 bytes, wallet secret = 32-byte master seed; auto key-rotation |
 | Wallet encryption | AES-256-GCM, key derived with PBKDF2-HMAC-SHA256 |
 
 ## 2. Supply and emission
@@ -90,7 +90,7 @@ percent mined, current era, remaining blocks).
 | Testnet | 0x6f | `xtes` |
 | Regtest | 0x6f | `xreg` |
 
-An address is derived from the SHA3-256 hash of the ML-DSA-65 public key.
+An address is derived from the SHA3-256 hash of the Ed25519 public key number 0 and never changes. The hash of the key that signs the next transaction is stored in the account (`auth_hash`).
 
 ## 6. Proof of work and difficulty
 

@@ -8,7 +8,7 @@ use crate::block::Block;
 use crate::blockchain::Blockchain;
 use crate::consensus::rules;
 use crate::consensus::spec::{self, Network};
-use crate::dilithium::{address, verify};
+use crate::ed25519::{address, verify, AUTH_HASH_SIZE};
 use crate::pow;
 use crate::transaction::Transaction;
 use std::collections::BTreeMap;
@@ -237,7 +237,9 @@ pub fn rule_signature(tx: &Transaction) -> Result<(), ValidationError> {
     rule_signature_with(tx, &tx.public_key)
 }
 
-/// The sender address must be derived from the public key `pk`.
+/// The sender address must be derived from the public key `pk`. With key
+/// rotation this is only true for key number 0 (the first transaction); the
+/// transaction rules use `rule_auth_hash_with` instead.
 pub fn rule_address_matches_with(tx: &Transaction, pk: &[u8]) -> Result<(), ValidationError> {
     if is_special_tx(tx) {
         return Ok(());
@@ -287,6 +289,68 @@ where
         });
     }
     Err(ValidationError::new("E010", "public key is empty"))
+}
+
+/// Format of the key announcement: every transaction must carry the hash of
+/// the key that signs the sender's NEXT transaction (exactly `AUTH_HASH_SIZE`
+/// bytes, and never all zero, which would lock the account for ever).
+pub fn rule_next_auth_format(tx: &Transaction) -> Result<(), ValidationError> {
+    if is_special_tx(tx) {
+        return Ok(());
+    }
+    if tx.next_auth_hash.len() != AUTH_HASH_SIZE {
+        return Err(ValidationError::new(
+            "E016",
+            format!(
+                "next auth hash must be {} bytes, got {}",
+                AUTH_HASH_SIZE,
+                tx.next_auth_hash.len()
+            ),
+        ));
+    }
+    if tx.next_auth_hash.iter().all(|b| *b == 0) {
+        return Err(ValidationError::new("E016", "next auth hash is all zero"));
+    }
+    Ok(())
+}
+
+/// The key carried by `tx` must be the key the account expects (`expected` is
+/// the active auth hash), and the announced next key must be a different one.
+/// A key that was already used (rotated away) therefore never validates again.
+pub fn rule_auth_hash_with(tx: &Transaction, expected: &[u8]) -> Result<(), ValidationError> {
+    if is_special_tx(tx) {
+        return Ok(());
+    }
+    let presented = address::pubkey_hash20(&tx.public_key)
+        .map_err(|_| ValidationError::new("E011", "public key has the wrong size"))?;
+    if presented.as_slice() != expected {
+        return Err(ValidationError::new(
+            "E011",
+            format!(
+                "public key does not match the active auth hash of {}",
+                tx.from
+            ),
+        ));
+    }
+    if tx.next_auth_hash.as_slice() == expected {
+        return Err(ValidationError::new(
+            "E016",
+            "next auth hash equals the active auth hash (no rotation)",
+        ));
+    }
+    Ok(())
+}
+
+/// Auth rule for a NEW mempool transaction: the expected key follows the
+/// sender's pending transactions (each one announces the key of the next).
+pub fn rule_auth_hash(chain: &Blockchain, tx: &Transaction) -> Result<(), ValidationError> {
+    if is_special_tx(tx) {
+        return Ok(());
+    }
+    let expected = chain
+        .pending_auth_hash_of(&tx.from, tx.nonce)
+        .ok_or_else(|| ValidationError::new("E011", "sender address cannot be decoded"))?;
+    rule_auth_hash_with(tx, &expected)
 }
 
 pub fn rule_txid_consistent(tx: &Transaction) -> Result<(), ValidationError> {
@@ -772,6 +836,7 @@ pub fn validate_transaction(chain: &Blockchain, tx: &Transaction) -> Result<(), 
 
     validate_transaction_stateless(chain, tx)?; // everything that does not depend on pending transactions
     rule_nonce(chain, tx)?;
+    rule_auth_hash(chain, tx)?; // the key must be the one the account expects at this nonce
     rule_sufficient_balance(chain, tx)?;
 
     Ok(())
@@ -792,7 +857,7 @@ fn validate_transaction_stateless(chain: &Blockchain, tx: &Transaction) -> Resul
     rule_note_length_at(tx, next_height)?;
     let pk = resolve_pubkey(tx, next_height, |a| chain.state.get_pubkey(a))?;
     rule_signature_with(tx, &pk)?;
-    rule_address_matches_with(tx, &pk)?;
+    rule_next_auth_format(tx)?; // the key/address binding is checked statefully (rule_auth_hash)
 
     Ok(())
 }
@@ -823,7 +888,14 @@ pub fn validate_tx_for_block(
     rule_note_length_at(tx, height)?;
     let pk = resolve_pubkey(tx, height, |a| chain.state.get_pubkey(a))?;
     rule_signature_with(tx, &pk)?;
-    rule_address_matches_with(tx, &pk)?;
+    rule_next_auth_format(tx)?;
+    // The state already contains the transactions applied earlier in this
+    // block, so its auth hash is the one this transaction must present.
+    let active = chain
+        .state
+        .auth_hash_of(&tx.from)
+        .ok_or_else(|| ValidationError::new("E011", "sender address cannot be decoded"))?;
+    rule_auth_hash_with(tx, &active)?;
 
     let expected = chain.nonce_of(&tx.from);
     if tx.nonce != expected {
@@ -854,7 +926,9 @@ pub fn validate_block_transactions(
     let mut overlay_balances: BTreeMap<String, u64> = BTreeMap::new();
     let mut overlay_nonces: BTreeMap<String, u64> = BTreeMap::new();
     let mut seen_txids: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut registered_in_block: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    // Auth hash each sender will have after the transactions of this block that
+    // were already checked (auto key-rotation).
+    let mut overlay_auth: BTreeMap<String, Vec<u8>> = BTreeMap::new();
 
     for tx in transactions {
         if is_special_tx(tx) {
@@ -884,31 +958,21 @@ pub fn validate_block_transactions(
         rule_amount_nonzero(tx)?;
         rule_money_range(tx)?;
         rule_note_length_at(tx, height)?;
-        // Key resolution: carried key, else one registered by an earlier
-        // transaction of this block, else the on-chain registry.
-        let pk = if !tx.public_key.is_empty() {
-            tx.public_key.clone()
-        } else if rules::pubkey_registry_active(height) {
-            registered_in_block
-                .get(&tx.from)
-                .cloned()
-                .or_else(|| chain.state.get_pubkey(&tx.from))
-                .ok_or_else(|| {
-                    ValidationError::new(
-                        "E014",
-                        "public key omitted but the sender has no registered key",
-                    )
-                })?
-        } else {
+        // Every transaction carries its own public key (it rotates after each one).
+        if tx.public_key.is_empty() {
             return Err(ValidationError::new("E010", "public key is empty"));
-        };
-        rule_signature_with(tx, &pk)?;
-        rule_address_matches_with(tx, &pk)?;
-        if rules::pubkey_registry_active(height) && !tx.public_key.is_empty() {
-            registered_in_block
-                .entry(tx.from.clone())
-                .or_insert_with(|| tx.public_key.clone());
         }
+        rule_signature_with(tx, &tx.public_key)?;
+        rule_next_auth_format(tx)?;
+        // Expected key: the one announced by the sender's previous transaction in
+        // this block, else the one stored on chain.
+        let expected_auth = overlay_auth
+            .get(&tx.from)
+            .cloned()
+            .or_else(|| chain.state.auth_hash_of(&tx.from))
+            .ok_or_else(|| ValidationError::new("E011", "sender address cannot be decoded"))?;
+        rule_auth_hash_with(tx, &expected_auth)?;
+        overlay_auth.insert(tx.from.clone(), tx.next_auth_hash.clone());
 
         let base_nonce = overlay_nonces
             .get(&tx.from)

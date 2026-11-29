@@ -7,7 +7,7 @@ use serial_test::serial;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use xepay::blockchain::{Blockchain, MAX_PENDING_TXS_PER_SENDER};
-use xepay::dilithium::{address, keypair::KeyPair};
+use xepay::ed25519::{address, keypair::KeyPair};
 use xepay::storage::Account;
 use xepay::transaction::Transaction;
 use xepay::validation;
@@ -29,6 +29,14 @@ fn funded_pair(chain: &mut Blockchain, balance: u64, nonce: u64) -> (KeyPair, St
     let to_kp = KeyPair::generate().expect("keypair"); // receiver key
     let from = address::address_from_public_key(&kp.public_key).expect("address"); // sender address
     let to = address::address_from_public_key(&to_kp.public_key).expect("address"); // receiver address
+    // After `nonce` transactions the account expects key number `nonce` (key
+    // rotation); a brand new account (nonce 0) expects the address key.
+    let auth_hash = if nonce == 0 {
+        Vec::new()
+    } else {
+        let next_key = kp.key_at(nonce).expect("key"); // key that signs the next transaction
+        address::pubkey_hash20(&next_key.public_key).expect("hash").to_vec()
+    };
     chain
         .state
         .update_account(
@@ -39,6 +47,7 @@ fn funded_pair(chain: &mut Blockchain, balance: u64, nonce: u64) -> (KeyPair, St
                 immature_rewards: BTreeMap::new(),
                 code: Vec::new(),
                 storage: BTreeMap::new(),
+                auth_hash,
             },
         )
         .unwrap(); // fund the sender directly in the state

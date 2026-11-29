@@ -25,11 +25,11 @@ If you discover a security vulnerability in XEPAY, please do not open a public i
 | Spam | fee market, relay fee floor, mempool caps, per-peer message rate limits |
 | Mempool overdraft (queueing more transfers than the balance can pay) | the mempool counts the amount + fee of a sender's pending transactions together with each new one; the wallet picks a source address by its spendable balance |
 | Mempool flooding by one account | at most 25 unconfirmed transactions per sender (`MAX_PENDING_TXS_PER_SENDER`); entries a new block made unusable are removed (`prune_mempool_after_block`), also when the node starts |
-| Quantum computers | ML-DSA-65 signatures and SHA3-256 |
+| Quantum computers | Ed25519 with single-use keys (auto key-rotation), SHA3-256 hashes, Falcon-512 upgrade path |
 
 ## Cryptography
 
 - SHA3-256 for hashing.
-- ML-DSA-65 (FIPS 204) for signatures.
+- Ed25519 (RFC 8032, `verify_strict`) for signatures with auto key-rotation.
 - Xephash (SHA3-256 based, memory hard) for proof of work.
 - AES-256-GCM and PBKDF2-HMAC-SHA256 for wallet encryption.

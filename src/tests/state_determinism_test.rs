@@ -32,6 +32,7 @@ fn account_encoding_is_order_independent() {
         immature_rewards: std::collections::BTreeMap::new(),
         code: Vec::new(),
         storage: std::collections::BTreeMap::new(),
+        auth_hash: Vec::new(),
     };
     a.immature_rewards.insert(10, 5);
     a.immature_rewards.insert(20, 7);
@@ -42,6 +43,7 @@ fn account_encoding_is_order_independent() {
         immature_rewards: std::collections::BTreeMap::new(),
         code: Vec::new(),
         storage: std::collections::BTreeMap::new(),
+        auth_hash: Vec::new(),
     };
     b.immature_rewards.insert(20, 7);
     b.immature_rewards.insert(10, 5);

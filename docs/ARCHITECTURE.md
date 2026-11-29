@@ -1,7 +1,7 @@
 # XEPAY Architecture
 
 XEPAY is a Layer-1 payment network written in Rust: an account-based ledger,
-SHA3-256 hashing, ML-DSA-65 (post-quantum) signatures and Xephash proof of work.
+SHA3-256 hashing, Ed25519 signatures with auto key-rotation and Xephash proof of work.
 
 ## Components
 
@@ -10,11 +10,11 @@ SHA3-256 hashing, ML-DSA-65 (post-quantum) signatures and Xephash proof of work.
    and every validation rule (`validation.rs`, error codes `E0xx`). `blockchain.rs` holds the
    chain, the mempool, the fee market, difficulty, block connection and the checkpoints.
 
-2. **Cryptography (`crypto/`, `src/dilithium/`)**
+2. **Cryptography (`crypto/`, `src/ed25519/`)**
    - `crypto/src/sha3.rs`: SHA3-256 (streaming and one-shot).
    - `crypto/src/xephash.rs`: the Xephash proof of work (cache, dataset, light and full mode).
    - `crypto/src/encryption.rs`: AES-256-GCM and PBKDF2 for the wallet.
-   - `src/dilithium/`: ML-DSA-65 keys, signing, verification and address derivation (Base58Check and Bech32).
+   - `src/ed25519/`: Ed25519 keys, key chain, signing, strict verification and address / auth-hash derivation (Base58Check and Bech32).
 
 3. **Storage (`src/storage.rs`, `src/storage/`)**
    - `state.rs`: the account state in LevelDB with an in-memory block batch, one atomic synced commit per block, undo data for reorgs, the public key registry and the state root.
@@ -32,7 +32,7 @@ SHA3-256 hashing, ML-DSA-65 (post-quantum) signatures and Xephash proof of work.
 
 ## Data flow
 
-1. A wallet signs a transaction with ML-DSA-65 (the public key is included only for the first spend of an address).
+1. A wallet signs a transaction with Ed25519 key number `nonce` and announces the hash of key number `nonce + 1` (`next_auth_hash`); the public key is included in every transaction.
 2. The transaction enters the mempool after validation (signature, nonce, balance, fee rate).
 3. A miner asks for a template (`getblocktemplate`): the node picks transactions by fee rate, simulates the block on a throw-away state batch and returns the resulting `state_root`.
 4. The miner solves Xephash and submits the block (`submitblock`).

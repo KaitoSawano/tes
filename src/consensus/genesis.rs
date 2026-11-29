@@ -28,9 +28,11 @@ pub const GENESIS_SECRET: &str = "ID Today 15/Nov/2026 Aldianokto, Chaos in the 
 // ----------------------------------------------------------------------
 //
 // The genesis output script locks the genesis block reward to a specific
-// public key. With ML-DSA-65, the public key is 1952 bytes. Because the
-// genesis output is never spent, the script is a placeholder that
-// documents the intent without committing to a verifiable ML-DSA key.
+// public key. Because the genesis output is never spent, the script is a
+// placeholder that documents the intent without committing to a verifiable
+// key. [IMPORTANT] The text is part of the genesis commitment: it dates from
+// the first signature scheme and must NOT be edited, or the pinned genesis
+// hash and nonce become invalid (the genesis block would have to be mined again).
 //
 // The 64-character hex string is SHA3-256(public_key), included for
 // documentation only. It is not used for consensus verification.

@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::consensus;
 use crate::consensus::spec::Network;
 use crate::datadir;
-use crate::dilithium::{address, keypair::KeyPair};
+use crate::ed25519::{address, keypair::KeyPair};
 use crate::p2p::network::{NetworkCommand, PeerRegistry};
 use crate::pow;
 use crate::storage;
@@ -1111,6 +1111,7 @@ impl RpcHandler {
                         "note": tx.note,
                         "is_message": tx.is_message_tx(),
                         "public_key": hex::encode(&tx.public_key),
+                        "next_auth_hash": hex::encode(&tx.next_auth_hash),
                         "signature": hex::encode(&tx.signature),
                         "output_script": tx.output_script,
                         "in_mempool": false,
@@ -1156,6 +1157,7 @@ impl RpcHandler {
                     "note": tx.note,
                     "is_message": tx.is_message_tx(),
                     "public_key": hex::encode(&tx.public_key),
+                    "next_auth_hash": hex::encode(&tx.next_auth_hash),
                     "signature": hex::encode(&tx.signature),
                     "output_script": tx.output_script,
                     "in_mempool": true,
@@ -1189,6 +1191,7 @@ impl RpcHandler {
                         "note": tx.note,
                         "is_message": tx.is_message_tx(),
                         "public_key": hex::encode(&tx.public_key),
+                        "next_auth_hash": hex::encode(&tx.next_auth_hash),
                         "signature": hex::encode(&tx.signature),
                         "block_hash": block.hash,
                         "block_height": block.index,
@@ -1212,6 +1215,7 @@ impl RpcHandler {
                     "note": tx.note,
                     "is_message": tx.is_message_tx(),
                     "public_key": hex::encode(&tx.public_key),
+                    "next_auth_hash": hex::encode(&tx.next_auth_hash),
                     "signature": hex::encode(&tx.signature),
                     "in_mempool": true,
                 }));
@@ -1484,7 +1488,7 @@ impl RpcHandler {
 
         // Estimate transaction size based on the new raw byte format.
         // 2 inputs (from/to) + amount + fee + nonce + signature + public key + overhead.
-        let estimated_tx_size: u64 = 5_400;
+        let estimated_tx_size: u64 = blockchain::TYPICAL_TX_SIZE_BYTES;
 
         let fee: u64 = if let Some(custom) = req.params.get(3).and_then(|v| v.as_u64()) {
             if custom == 0 {
@@ -1606,8 +1610,8 @@ impl RpcHandler {
         };
 
         let mut tx = Transaction::new(&entry.address, &to, amount_ald, fee, nonce);
-        // Leave the public key out when the sender's key is already
-        // registered on chain (smaller transaction, smaller blockchain).
+        // With key rotation the registry is never active, so this is always
+        // true: every transaction carries its own 32 byte public key.
         let include_key = {
             let c = self.state.chain.blocking_read();
             let next_h = c.height().saturating_add(1);
@@ -1719,7 +1723,7 @@ impl RpcHandler {
             custom
         } else {
             let chain = self.state.chain.blocking_read();
-            let estimated_size = 5_400u64.saturating_add(message.len() as u64);
+            let estimated_size = blockchain::TYPICAL_TX_SIZE_BYTES.saturating_add(message.len() as u64);
             chain.suggested_fee(estimated_size)
         };
 
@@ -1738,8 +1742,8 @@ impl RpcHandler {
             Err(e) => return RpcResponse::err(&format!("failed to build message tx: {}", e)),
         };
 
-        // Leave the public key out when the sender's key is already
-        // registered on chain (smaller transaction, smaller blockchain).
+        // With key rotation the registry is never active, so this is always
+        // true: every transaction carries its own 32 byte public key.
         let include_key = {
             let c = self.state.chain.blocking_read();
             let next_h = c.height().saturating_add(1);

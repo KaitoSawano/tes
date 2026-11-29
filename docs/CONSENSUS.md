@@ -14,7 +14,7 @@ A block is valid only if all of the following hold:
 4. `nbits` equals the difficulty required at this height (see below), and `chainwork` is the parent chainwork plus the work of this block.
 5. The timestamp is not earlier than the parent's and at most 2 hours in the future.
 6. The block has at most 1,000 transactions; the merkle root matches the transaction ids; every transaction id matches its content.
-7. Every transaction has a valid ML-DSA-65 signature from the key that hashes to its sender address, the exact next nonce of the sender, an amount above zero, and a mature balance of at least amount plus fee. Money fields are checked against overflow.
+7. Every transaction has a valid Ed25519 signature (strict verification) from the key whose hash is the sender's active auth hash (for a new account: the hash its address was made from), the exact next nonce of the sender, a `next_auth_hash` of 20 bytes that is not zero and not equal to the active one, an amount above zero, and a mature balance of at least amount plus fee. Money fields are checked against overflow.
 8. The subsidy equals the schedule for the height, `reward = subsidy + total fees`, and the supply never exceeds 780,000,000 XEPC.
 9. Applying the block changes the total money of the touched accounts by exactly the subsidy (a block cannot create coins by any other path).
 10. From the state root activation the declared `state_root` equals the root computed after applying the block (see below). Before it the field must be empty.
@@ -34,9 +34,9 @@ Fees are paid to the miner. The relay minimum is 1 ALD per byte (higher when the
 
 From `STATE_ROOT_ACTIVATION_*` every header carries `state_root`: the root of a hexary Merkle Patricia Trie over all accounts and registered public keys (key = SHA3-256 of the address, leaf value = SHA3-256 of the RLP encoded account, nodes RLP-encoded and referenced by SHA3-256, no inlining of small nodes). A block is accepted only if the root computed after applying it equals the declared one. The block is applied to an in-memory batch first; accounts, undo data and the tip marker are then committed in one synced LevelDB write, so a crash leaves either the old or the new state. On start the node replays, rolls back or rebuilds the state as needed.
 
-## Public key registry
+## Auto key-rotation
 
-A ML-DSA-65 public key is 1952 bytes. From the activation the first transaction of an address carries its public key; the node stores it (it is part of the state root and is undone with the block on a reorg). Later transactions of that address may leave the key out and are verified with the registered key. The signing hash does not cover the key.
+Every transaction carries its own 32-byte Ed25519 public key and the 20-byte hash of the key that must sign the sender's NEXT transaction (`next_auth_hash`). The signature covers `next_auth_hash`, the chain, the algorithm id (`0x01`) and a domain separator (`XEPAY_TX_V1`). The account stores the announced hash (`auth_hash`, part of the state root and undone with the block on a reorg); an empty `auth_hash` means "key number 0", whose hash is part of the address. A wallet signs the transaction with nonce `n` with key number `n`, so a key is single-use. The former public key registry is disabled (`pubkey_registry_active` is always false).
 
 ## Proof of work
 

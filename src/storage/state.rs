@@ -301,6 +301,20 @@ impl StateDB {
         Ok(())
     }
 
+    /// The auth hash the next transaction of `address` must present: the
+    /// stored one after a rotation, otherwise the hash the address was made
+    /// from (key number 0). `None` when the address cannot be decoded.
+    /// The open block batch is read first, so a transaction that was already
+    /// applied in the same block is taken into account.
+    pub fn auth_hash_of(&self, address: &str) -> Option<Vec<u8>> {
+        if let Ok(Some(acc)) = self.get_account(address) {
+            if !acc.auth_hash.is_empty() {
+                return Some(acc.auth_hash);
+            }
+        }
+        crate::ed25519::address::address_hash20(address).map(|h| h.to_vec())
+    }
+
     pub fn has_open_block(&self) -> bool {
         self.overlay.is_some()
     }
@@ -614,6 +628,23 @@ impl StateDB {
         nonce: u64,
         current_height: u64,
     ) -> Result<(), String> {
+        // No key rotation: the sender keeps its current auth hash.
+        self.apply_transaction_with_auth(from, to, amount, fee, nonce, current_height, &[])
+    }
+
+    /// Like `apply_transaction`, and in the SAME account write also stores
+    /// `next_auth_hash` as the new auth hash of the sender (auto key-rotation).
+    /// An empty `next_auth_hash` leaves the auth hash untouched.
+    pub fn apply_transaction_with_auth(
+        &mut self,
+        from: &str,
+        to: &str,
+        amount: u64,
+        fee: u64,
+        nonce: u64,
+        current_height: u64,
+        next_auth_hash: &[u8],
+    ) -> Result<(), String> {
         if from == to {
             if amount != rules::MIN_MESSAGE_AMOUNT {
                 return Err("self-transfer is only allowed for message transactions".to_string());
@@ -637,6 +668,9 @@ impl StateDB {
                 nonce,
                 current_height,
             )?;
+            if !next_auth_hash.is_empty() {
+                from_acc.auth_hash = next_auth_hash.to_vec(); // rotate the key
+            }
             self.update_account(from, &from_acc)?;
         } else {
             let mut to_acc = self.get_account(to)?.unwrap_or_else(empty_account);
@@ -650,6 +684,9 @@ impl StateDB {
                 nonce,
                 current_height,
             )?;
+            if !next_auth_hash.is_empty() {
+                from_acc.auth_hash = next_auth_hash.to_vec(); // rotate the key
+            }
             self.update_account(to, &to_acc)?;
             self.update_account(from, &from_acc)?;
         }
@@ -695,6 +732,7 @@ fn empty_account() -> Account {
         immature_rewards: BTreeMap::new(),
         code: Vec::new(),
         storage: BTreeMap::new(),
+        auth_hash: Vec::new(),
     }
 }
 
