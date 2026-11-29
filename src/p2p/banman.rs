@@ -44,6 +44,12 @@ pub struct BanMan {
     max_discouraged: usize,
 }
 
+impl Default for BanMan {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BanMan {
     pub fn new() -> Self {
         let banlist = load_banlist().unwrap_or_default();
@@ -161,7 +167,7 @@ fn now_secs() -> u64 {
 fn subnet_matches(subnet: &str, ip: &IpAddr) -> bool {
     let parts: Vec<&str> = subnet.split('/').collect();
     if parts.len() != 2 {
-        return subnet == &ip.to_string();
+        return subnet == ip.to_string();
     }
     let net_ip: IpAddr = match parts[0].parse() {
         Ok(ip) => ip,

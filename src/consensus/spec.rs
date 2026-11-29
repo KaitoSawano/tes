@@ -6,9 +6,10 @@
 
 use std::sync::OnceLock;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Network {
+    #[default]
     Main,
     Test,
     Regtest,
@@ -92,12 +93,6 @@ impl Network {
             Network::Test => crate::consensus::genesis::TESTNET_EXPECTED_GENESIS_NONCE,
             Network::Regtest => crate::consensus::genesis::REGTEST_EXPECTED_GENESIS_NONCE,
         }
-    }
-}
-
-impl Default for Network {
-    fn default() -> Self {
-        Network::Main
     }
 }
 

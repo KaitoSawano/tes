@@ -532,9 +532,7 @@ impl Blockchain {
     }
 
     pub fn blocks_until_halving(&self) -> u64 {
-        let next = (self.current_era() + 1)
-            .checked_mul(spec::SUBSIDY_HALVING_INTERVAL)
-            .unwrap_or(u64::MAX);
+        let next = (self.current_era() + 1).saturating_mul(spec::SUBSIDY_HALVING_INTERVAL);
         next.saturating_sub(self.height())
     }
 
@@ -700,7 +698,7 @@ impl Blockchain {
     }
 
     pub fn mempool_size_bytes(&self) -> usize {
-        self.mempool.iter().map(|tx| Self::tx_size_bytes(tx)).sum()
+        self.mempool.iter().map(Self::tx_size_bytes).sum()
     }
 
     pub fn fee_rate(tx: &Transaction) -> u64 {
@@ -956,9 +954,7 @@ impl Blockchain {
             let old_fee_rate = Self::fee_rate(old_tx);
             let new_fee_rate = Self::fee_rate(&tx);
 
-            let min_bump = old_fee_rate
-                .checked_mul(RBF_MIN_FEE_BUMP_PERCENT)
-                .unwrap_or(u64::MAX) / 100;
+            let min_bump = old_fee_rate.saturating_mul(RBF_MIN_FEE_BUMP_PERCENT) / 100;
             let min_new_fee_rate = old_fee_rate.saturating_add(min_bump.max(1));
 
             if new_fee_rate >= min_new_fee_rate {
@@ -1031,17 +1027,16 @@ impl Blockchain {
             ));
         }
 
-        if self.mempool.len() >= MEMPOOL_MAX_TXS
-            || self.mempool_size_bytes() + tx_size > MAX_MEMPOOL_SIZE_BYTES
+        if (self.mempool.len() >= MEMPOOL_MAX_TXS
+            || self.mempool_size_bytes() + tx_size > MAX_MEMPOOL_SIZE_BYTES)
+            && !self.make_room_for(&tx, tx_size)
         {
-            if !self.make_room_for(&tx, tx_size) {
-                println!(
-                    "[mempool] Rejected tx {}: mempool full and fee rate {} is too low",
-                    tx.txid, fee_rate
-                );
-                self.restore_replaced(replaced); // keep the original entry
-                return Err("mempool is full and the fee rate is too low to evict a cheaper transaction".to_string());
-            }
+            println!(
+                "[mempool] Rejected tx {}: mempool full and fee rate {} is too low",
+                tx.txid, fee_rate
+            );
+            self.restore_replaced(replaced); // keep the original entry
+            return Err("mempool is full and the fee rate is too low to evict a cheaper transaction".to_string());
         }
 
         let now = (crate::utils::now_millis() / 1000) as u64;
@@ -1201,26 +1196,22 @@ impl Blockchain {
             let accepted = !(validation::is_special_tx(&tx) || self.is_txid_in_chain(&tx.txid))
                 && validation::validate_tx_for_block(self, &tx, next_index).is_ok()
                 && match fees.checked_add(tx.fee) {
-                    Some(nf) => {
-                        if self
-                            .state
-                            .apply_transaction_with_auth(
-                                &tx.from,
-                                &tx.to,
-                                tx.amount,
-                                tx.fee,
-                                tx.nonce,
-                                next_index,
-                                &tx.next_auth_hash,
-                            )
-                            .is_ok()
-                        {
+                    // The state is only touched when the fee total still fits in u64.
+                    Some(nf) => match self.state.apply_transaction_with_auth(
+                        &tx.from,
+                        &tx.to,
+                        tx.amount,
+                        tx.fee,
+                        tx.nonce,
+                        next_index,
+                        &tx.next_auth_hash,
+                    ) {
+                        Ok(()) => {
                             fees = nf;
                             true
-                        } else {
-                            false
                         }
-                    }
+                        Err(_) => false,
+                    },
                     None => false,
                 };
 

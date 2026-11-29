@@ -132,9 +132,8 @@ impl Params {
             return Err(XephashError::InvalidParams("cache_items out of range"));
         }
         // The dataset is read in pages of 4 items, so its size must be a multiple of 4.
-        if self.dataset_items < MIN_ITEMS
-            || self.dataset_items > MAX_DATASET_ITEMS
-            || self.dataset_items % ITEMS_PER_ACCESS as u32 != 0
+        if !(MIN_ITEMS..=MAX_DATASET_ITEMS).contains(&self.dataset_items)
+            || !self.dataset_items.is_multiple_of(ITEMS_PER_ACCESS as u32)
         {
             return Err(XephashError::InvalidParams("dataset_items out of range"));
         }
@@ -174,9 +173,11 @@ fn reduce(x: u32, n: u32) -> u32 {
 /// Split an item into eight little-endian words.
 fn item_to_words(item: &Item) -> [u32; ITEM_WORDS] {
     let mut words = [0u32; ITEM_WORDS]; // output words
-    for (i, chunk) in item.chunks_exact(4).enumerate() {
-        // Each chunk has exactly four bytes, so the array below is exact.
-        words[i] = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+    for (word, chunk) in words.iter_mut().zip(item.chunks(4)) {
+        // An item is 32 bytes, so every chunk has exactly four bytes.
+        if let [a, b, c, d] = chunk {
+            *word = u32::from_le_bytes([*a, *b, *c, *d]);
+        }
     }
     words
 }
@@ -213,7 +214,7 @@ impl Cache {
     /// Build the cache of `cache_items` items from `seed`.
     pub fn generate(seed: &Item, cache_items: u32) -> Result<Cache, XephashError> {
         // Reject sizes outside the supported range.
-        if cache_items < MIN_ITEMS || cache_items > MAX_CACHE_ITEMS {
+        if !(MIN_ITEMS..=MAX_CACHE_ITEMS).contains(&cache_items) {
             return Err(XephashError::InvalidParams("cache_items out of range"));
         }
         let n = cache_items as usize; // item count as usize
@@ -300,9 +301,8 @@ impl Dataset {
         threads: usize,
     ) -> Result<Dataset, XephashError> {
         // The dataset is read in pages of 4 items.
-        if dataset_items < MIN_ITEMS
-            || dataset_items > MAX_DATASET_ITEMS
-            || dataset_items % ITEMS_PER_ACCESS as u32 != 0
+        if !(MIN_ITEMS..=MAX_DATASET_ITEMS).contains(&dataset_items)
+            || !dataset_items.is_multiple_of(ITEMS_PER_ACCESS as u32)
         {
             return Err(XephashError::InvalidParams("dataset_items out of range"));
         }
@@ -318,7 +318,7 @@ impl Dataset {
             .map_err(|_| XephashError::OutOfMemory)?;
         items.resize(n, [0u8; ITEM_BYTES]); // zero-filled, capacity already reserved
         let threads = threads.clamp(1, 64); // sane thread count
-        let chunk = (n + threads - 1) / threads; // items per thread (>= 1 because n >= 16)
+        let chunk = n.div_ceil(threads); // items per thread (>= 1 because n >= 16)
         // Scoped threads borrow `cache` and their own slice of `items`.
         std::thread::scope(|scope| {
             for (ci, slice) in items.chunks_mut(chunk).enumerate() {
@@ -362,7 +362,7 @@ fn hashimoto_with<F: FnMut(u32) -> Item>(
     mut fetch: F,
 ) -> Result<Output, XephashError> {
     // Same size rules as everywhere else.
-    if dataset_items < MIN_ITEMS || dataset_items % ITEMS_PER_ACCESS as u32 != 0 {
+    if dataset_items < MIN_ITEMS || !dataset_items.is_multiple_of(ITEMS_PER_ACCESS as u32) {
         return Err(XephashError::InvalidParams("dataset_items out of range"));
     }
     let pages = dataset_items / ITEMS_PER_ACCESS as u32; // number of 4-item pages (>= 4)
@@ -390,18 +390,18 @@ fn hashimoto_with<F: FnMut(u32) -> Item>(
         for t in 0..ITEMS_PER_ACCESS {
             let item = fetch(first_item + t as u32); // dataset item (full or computed)
             let words = item_to_words(&item); // item as words
-            for k in 0..ITEM_WORDS {
+            for (k, word) in words.iter().enumerate() {
                 let idx = t * ITEM_WORDS + k; // position inside the 32-word mix
-                mix[idx] = fnv(mix[idx], words[k]); // fold the word in
+                mix[idx] = fnv(mix[idx], *word); // fold the word in
             }
         }
     }
 
     // Compress 32 words into 8 words (4 words -> 1 word).
     let mut cmix = [0u32; ITEM_WORDS];
-    for j in 0..ITEM_WORDS {
+    for (j, slot) in cmix.iter_mut().enumerate() {
         let b = 4 * j; // first of the four source words
-        cmix[j] = fnv(fnv(fnv(mix[b], mix[b + 1]), mix[b + 2]), mix[b + 3]);
+        *slot = fnv(fnv(fnv(mix[b], mix[b + 1]), mix[b + 2]), mix[b + 3]);
     }
     let mix_digest = words_to_item(&cmix); // compressed mix as bytes
 

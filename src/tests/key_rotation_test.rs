@@ -7,7 +7,6 @@
 // already used, a zero or unchanged next key, a forged signature and the
 // encoding of the new account field must all behave exactly as specified.
 
-use serial_test::serial;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use xepay::blockchain::Blockchain;

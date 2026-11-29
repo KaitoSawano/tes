@@ -221,8 +221,8 @@ fn main() {
                 return;
             }
             let mut params = vec![json!(args[2]), json!(args[3])];
-            for i in 4..args.len() {
-                params.push(json!(args[i]));
+            for arg in args.iter().skip(4) {
+                params.push(json!(arg));
             }
             rpc::call_and_print("sendtoaddress", params);
         }
@@ -232,15 +232,15 @@ fn main() {
                 return;
             }
             let mut params = vec![json!(args[2])];
-            for i in 3..args.len() {
-                params.push(json!(args[i]));
+            for arg in args.iter().skip(3) {
+                params.push(json!(arg));
             }
             rpc::call_and_print("sendmessage", params);
         }
         "getmessages" => {
             let mut params = Vec::new();
-            for i in 2..args.len() {
-                params.push(json!(args[i]));
+            for arg in args.iter().skip(2) {
+                params.push(json!(arg));
             }
             rpc::call_and_print("getmessages", params);
         }

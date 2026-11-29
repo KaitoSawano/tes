@@ -41,6 +41,9 @@ const ROTATION_OFFSETS: [[u32; 5]; 5] = [
 ];
 
 /// Keccak-f[1600] permutation.
+// The loop variables are lane coordinates (x, y) of the 5x5 Keccak state and are
+// used in index arithmetic, so the "iterate directly" suggestion does not apply.
+#[allow(clippy::needless_range_loop)]
 fn keccak_f1600(state: &mut [u64; 25]) {
     for round in 0..24 {
         // Theta step.

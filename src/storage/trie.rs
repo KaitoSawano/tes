@@ -131,6 +131,11 @@ impl StateTrie {
         self.leaves.len() // count of (key, value) pairs
     }
 
+    /// True when no leaf is stored.
+    pub fn is_empty(&self) -> bool {
+        self.leaves.is_empty()
+    }
+
     /// Drop every cached subtree hash on the path of `key`.
     fn invalidate(&mut self, key: &Hash32) {
         let nibs = key_nibbles(key); // the full path of the key

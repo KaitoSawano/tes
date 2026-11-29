@@ -726,13 +726,10 @@ pub fn load_blocks() -> std::io::Result<Vec<Block>> {
         }
 
         // Try the whole-Vec format first.
-        match bincode::deserialize::<Vec<Block>>(&buffer) {
-            Ok(mut chunk) => {
-                all.append(&mut chunk);
-                i += 1;
-                continue;
-            }
-            Err(_) => {}
+        if let Ok(mut chunk) = bincode::deserialize::<Vec<Block>>(&buffer) {
+            all.append(&mut chunk);
+            i += 1;
+            continue;
         }
 
         // Fall back to the length-prefixed append format.

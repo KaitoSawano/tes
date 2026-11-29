@@ -1512,7 +1512,8 @@ impl RpcHandler {
                 },
                 None => match req.params[0].as_f64() {
                     Some(v) => {
-                        if !(v > 0.0) {
+                        // `<= 0.0` plus the NaN test keeps rejecting NaN, as `!(v > 0.0)` did.
+                        if v <= 0.0 || v.is_nan() {
                             return RpcResponse::err("amount must be greater than zero");
                         }
                         let s = format!("{:.8}", v);

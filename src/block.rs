@@ -292,6 +292,9 @@ impl Block {
         )
     }
 
+    // A block is built from many independent consensus values; grouping them in a
+    // struct would only move the same eight values around.
+    #[allow(clippy::too_many_arguments)]
     pub fn new_for(
         index: u64,
         previous_hash: String,
@@ -318,9 +321,7 @@ impl Block {
 
         let block_work = Self::compute_work(nbits);
 
-        let chainwork = previous_chainwork
-            .checked_add(block_work)
-            .unwrap_or(u128::MAX);
+        let chainwork = previous_chainwork.saturating_add(block_work);
 
         let mut b = Block {
             nversion: rules::block_version_at(index),
@@ -496,7 +497,7 @@ impl Block {
         payload.push(0);
         payload.extend_from_slice(self.previous_hash.as_bytes());
         payload.push(0);
-        payload.extend_from_slice(&self.merkle_root.as_bytes());
+        payload.extend_from_slice(self.merkle_root.as_bytes());
         payload.push(0);
         payload.extend_from_slice(&self.nonce.to_be_bytes());
         payload.extend_from_slice(&self.nbits.to_be_bytes());

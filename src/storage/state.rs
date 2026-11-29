@@ -53,6 +53,9 @@ fn settle_maturity(acc: &mut Account, current_height: u64, maturity: u64) -> Res
 /// result back into the database. The function performs no I/O and reads
 /// no global state, so it is the single source of truth for the state
 /// transition.
+// The transition needs both accounts plus every transaction field, so the
+// argument list is long on purpose (the function stays free of I/O).
+#[allow(clippy::too_many_arguments)]
 fn apply_tx_to_account(
     from_acc: &mut Account,
     to_acc: Option<&mut Account>,
@@ -177,8 +180,10 @@ pub struct StateDB {
 
 impl StateDB {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let mut opt = Options::default();
-        opt.create_if_missing = true;
+        let opt = Options {
+            create_if_missing: true,
+            ..Options::default()
+        };
         let mut db = LevelDB::open(path, opt).map_err(|e| format!("{:?}", e))?;
 
         // Rebuild the in-memory trie from the flat store.
@@ -635,6 +640,7 @@ impl StateDB {
     /// Like `apply_transaction`, and in the SAME account write also stores
     /// `next_auth_hash` as the new auth hash of the sender (auto key-rotation).
     /// An empty `next_auth_hash` leaves the auth hash untouched.
+    #[allow(clippy::too_many_arguments)] // apply_transaction plus the next key announcement
     pub fn apply_transaction_with_auth(
         &mut self,
         from: &str,
@@ -645,10 +651,8 @@ impl StateDB {
         current_height: u64,
         next_auth_hash: &[u8],
     ) -> Result<(), String> {
-        if from == to {
-            if amount != rules::MIN_MESSAGE_AMOUNT {
-                return Err("self-transfer is only allowed for message transactions".to_string());
-            }
+        if from == to && amount != rules::MIN_MESSAGE_AMOUNT {
+            return Err("self-transfer is only allowed for message transactions".to_string());
         }
 
         if amount == 0 {

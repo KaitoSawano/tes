@@ -109,6 +109,12 @@ pub struct PeerSyncState {
     pub stalling_since: Option<Instant>,
 }
 
+impl Default for PeerSyncState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PeerSyncState {
     pub fn new() -> Self {
         PeerSyncState {
@@ -268,6 +274,12 @@ pub struct SyncState {
     pub side_chain_pool: HashMap<String, Block>,
     /// Insertion order of the side chain pool, used for FIFO pruning.
     pub side_chain_order: VecDeque<String>,
+}
+
+impl Default for SyncState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SyncState {

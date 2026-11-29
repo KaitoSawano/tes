@@ -87,8 +87,10 @@ pub struct BlockIndex {
 
 impl BlockIndex {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let mut opt = Options::default();
-        opt.create_if_missing = true;
+        let opt = Options {
+            create_if_missing: true,
+            ..Options::default()
+        };
         let db = LevelDB::open(path, opt).map_err(|e| format!("{:?}", e))?;
         Ok(BlockIndex {
             db: Mutex::new(db),
@@ -115,6 +117,7 @@ impl BlockIndex {
     /// Insert a new entry. If an entry with the same hash already exists,
     /// it is left untouched. Call `update_status` to change the status of
     /// an existing entry.
+    #[allow(clippy::too_many_arguments)] // one argument per stored index field
     pub fn insert(
         &self,
         hash: &str,

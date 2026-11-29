@@ -858,10 +858,10 @@ impl Network {
         };
         let chain = self.chain.read().await;
 
-        let relay = match peer.conn_type {
-            ConnectionType::OutboundBlockRelayOnly | ConnectionType::Feeler => false,
-            _ => true,
-        };
+        let relay = !matches!(
+            peer.conn_type,
+            ConnectionType::OutboundBlockRelayOnly | ConnectionType::Feeler
+        );
 
         let msg = handshake::build_version_with_relay(&chain, &peer, local, relay);
         drop(chain);
@@ -1001,7 +1001,7 @@ impl Network {
                 // right away. Otherwise a garbage stream could make us wait for
                 // up to MAX_PAYLOAD_LEN bytes before it is noticed.
                 let expected_magic = crate::consensus::spec::current_network().magic();
-                let magic_ok = &conn.read_buf[0..4] == expected_magic;
+                let magic_ok = conn.read_buf[0..4] == expected_magic;
                 // An oversized length is left to `read_message`, which rejects it.
                 if magic_ok
                     && declared_len <= MAX_PAYLOAD_LEN
