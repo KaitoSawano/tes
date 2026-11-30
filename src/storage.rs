@@ -226,11 +226,13 @@ pub fn load_chain() -> std::io::Result<Blockchain> {
             "consensus failure: the genesis block on disk (hash {}) does not match \
              the expected genesis hash ({}). The on-disk chain was created with a \
              different genesis block. This usually means the datadir was created \
-             before a hard fork. To fix, delete the datadir and restart:\n\
+             before a hard fork (for example the move from ML-DSA-65 to Ed25519 \
+             signatures, which is a new network). The old chain cannot be \
+             continued. BACK UP your wallet file first (addresses made before the \
+             fork do not work on the new chain), then remove the block data and \
+             restart so the node syncs the new chain:\n\
              \n    rm -rf {}\n\
-             \nAlternatively, run with -reindex to rebuild the state from the \
-             block history. Note that -reindex alone does not replace the genesis \
-             block; if the genesis hash does not match, the datadir must be deleted.",
+             \n-reindex does not help: it does not replace the genesis block.",
             blocks[0].hash,
             expected_genesis_hash,
             datadir::as_str(&datadir::datadir())

@@ -126,13 +126,14 @@ pub const UNIT_NAME: &str = "Aldian";
 pub const UNIT_SYMBOL: &str = "ALD";
 
 pub const VERSION: &str = "0.3.0";
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 pub const HASH_ALGO: &str = "SHA3-256";
 // [IMPORTANT] This label is part of the genesis commitment (and therefore of the
-// pinned genesis hash). The signatures actually used by transactions are Ed25519
-// (see `crate::ed25519`); changing this text requires mining a new genesis block.
-pub const SIGNATURE_ALGO: &str = "ML-DSA-65";
+// pinned genesis hash). Hard fork: the signature scheme changed from ML-DSA-65 to
+// Ed25519 with auto key-rotation (see `crate::ed25519`), so the genesis block was
+// mined again. Changing this text again requires mining a new genesis block.
+pub const SIGNATURE_ALGO: &str = "Ed25519";
 pub const DECIMALS: u32 = 8;
 
 /// The number of Aldian in one XEPC.
@@ -183,7 +184,7 @@ pub const MINER_CONFIRMATION_WINDOW: u64 = 69_120;
 // Mainnet parameters
 // ----------------------------------------------------------------------
 
-pub const NETWORK_MAGIC_MAIN: [u8; 4] = [0x58, 0x45, 0x50, 0x43]; // "XEPC"
+pub const NETWORK_MAGIC_MAIN: [u8; 4] = [0x58, 0x45, 0x50, 0x32]; // "XEP2" (hard fork: was "XEPC")
 pub const DEFAULT_PORT_MAIN: u16 = 7555;
 pub const DEFAULT_RPC_PORT_MAIN: u16 = 7554;
 pub const DATADIR_NAME_MAIN: &str = ".xepay";
@@ -197,7 +198,7 @@ pub const GENESIS_NBITS_MAIN: u32 = 0x1e0ffff0;
 // Testnet parameters
 // ----------------------------------------------------------------------
 
-pub const NETWORK_MAGIC_TEST: [u8; 4] = [0x5a, 0x54, 0x45, 0x53]; // "ZTES"
+pub const NETWORK_MAGIC_TEST: [u8; 4] = [0x5a, 0x54, 0x45, 0x32]; // "ZTE2" (hard fork: was "ZTES")
 pub const DEFAULT_PORT_TEST: u16 = 12255;
 pub const DEFAULT_RPC_PORT_TEST: u16 = 12254;
 pub const DATADIR_NAME_TEST: &str = ".xepay-testnet";
@@ -209,7 +210,7 @@ pub const GENESIS_NBITS_TEST: u32 = 0x1e0ffff0;
 // Regtest parameters
 // ----------------------------------------------------------------------
 
-pub const NETWORK_MAGIC_REGTEST: [u8; 4] = [0x5a, 0x52, 0x45, 0x47]; // "ZREG"
+pub const NETWORK_MAGIC_REGTEST: [u8; 4] = [0x5a, 0x52, 0x45, 0x32]; // "ZRE2" (hard fork: was "ZREG")
 pub const DEFAULT_PORT_REGTEST: u16 = 18444;
 pub const DEFAULT_RPC_PORT_REGTEST: u16 = 18443;
 pub const DATADIR_NAME_REGTEST: &str = ".xepay-regtest";

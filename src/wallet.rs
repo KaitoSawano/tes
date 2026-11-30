@@ -52,7 +52,28 @@ impl Wallet {
 
     pub fn load_from(path: &Path) -> Result<Self, String> {
         let data = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        serde_json::from_str(&data).map_err(|e| e.to_string())
+        let wallet: Wallet = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+        // Warn once per process, not on every RPC call that reloads the wallet.
+        static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let legacy = wallet.legacy_entry_count();
+        if legacy > 0 && !WARNED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            eprintln!(
+                "[wallet] WARNING: {} address(es) were created before the Ed25519 hard fork (ML-DSA-65 keys).",
+                legacy
+            );
+            eprintln!("[wallet] They do not work on the new chain. Keep a backup of this file and create new addresses.");
+        }
+        Ok(wallet)
+    }
+
+    /// Number of entries that hold an ML-DSA-65 public key (1952 bytes = 3904 hex
+    /// characters) instead of a 32 byte Ed25519 key (64 hex characters). Such
+    /// entries come from before the hard fork.
+    pub fn legacy_entry_count(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|e| !e.public_key.is_empty() && e.public_key.len() != 64)
+            .count()
     }
 
     pub fn save_default(&self) -> Result<(), String> {

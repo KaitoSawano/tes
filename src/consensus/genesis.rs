@@ -30,14 +30,16 @@ pub const GENESIS_SECRET: &str = "ID Today 15/Nov/2026 Aldianokto, Chaos in the 
 // The genesis output script locks the genesis block reward to a specific
 // public key. Because the genesis output is never spent, the script is a
 // placeholder that documents the intent without committing to a verifiable
-// key. [IMPORTANT] The text is part of the genesis commitment: it dates from
-// the first signature scheme and must NOT be edited, or the pinned genesis
-// hash and nonce become invalid (the genesis block would have to be mined again).
+// key. [IMPORTANT] The text is part of the genesis commitment: it must NOT be
+// edited, or the pinned genesis hash and nonce become invalid (the genesis
+// block would have to be mined again, which is a new network).
 //
-// The 64-character hex string is SHA3-256(public_key), included for
-// documentation only. It is not used for consensus verification.
+// Hard fork to Ed25519 signatures: the script names the new algorithm. The
+// 64-character hex string is SHA3-256("XEPAY-GENESIS-UNSPENDABLE"): a label,
+// not a public key, so no one holds a key for the genesis output. It is
+// included for documentation only and is not used for consensus verification.
 pub const GENESIS_OUTPUT_SCRIPT: &str =
-    "ML-DSA-65 OP_CHECKSIG 5f8df2f30478b134cda29c84357bd085a5de0016316ddbd66cf4df9e56662243";
+    "ED25519 OP_CHECKSIG ad5165d5a629f23d67427e2f51386fd6b0c0a5155d4928f41b5505a1cbff9759";
 
 // ----------------------------------------------------------------------
 // Mainnet genesis
@@ -53,7 +55,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "00000828c058152573d532f6cfbacd535fec17f084a0aadfcc9dfaca6de69a5f";
+    "0000078c687740a60c7e9e44a1ad5d569c02fb5f302c56de32a45a8dc2c70f85";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -63,7 +65,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 176217;
+pub const EXPECTED_GENESIS_NONCE: u64 = 740102;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -74,7 +76,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "000009e097b67cc9806255f29717695be465077fb2b6693d8bb2cf3720c2a5ef";
+    "000009e985be570eaa26846d2a8ce19ce4b01785f507023755a28d99b9460216";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -84,7 +86,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 3365482;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 160200;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -95,7 +97,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "7376a1f85b4b34bdb47ba581cbce501a96284560425614764da3082a3e14fa8e";
+    "30059a35fa918522f8c69ae3870740828c98bf3ee1d59f0db38864f0517676f9";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -105,7 +107,7 @@ pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const REGTEST_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis nonce.
-pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 4;
+pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 2;
 
 // ----------------------------------------------------------------------
 // Network-aware accessors

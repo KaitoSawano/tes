@@ -33,9 +33,7 @@ For wallet-made transactions the key number equals the nonce. If a wallet lost
 track, `KeyPair::find_key_index(expected_auth_hash, hint, max_scan)` finds the
 current key by scanning the key chain.
 
-## Note on the genesis block
+## Hard fork
 
-The labels `ML-DSA-65` in `consensus/spec.rs` (`SIGNATURE_ALGO`) and in the
-genesis output script text are part of the genesis commitment. They were left
-untouched so the pinned genesis hash stays valid. Changing them means mining a
-new genesis block (a new chain).
+Replacing ML-DSA-65 by Ed25519 changes the consensus rules, so it is a hard
+fork with a new genesis block. See `docs/HARD_FORK_ED25519.md`.

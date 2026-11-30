@@ -135,17 +135,17 @@ filled from a synced node with `xepay generatecheckpoints`.
 
 | Network | Flag | P2P port | RPC port | Magic | Data directory |
 |---|---|---|---|---|---|
-| Mainnet | (none) | 7555 | 7554 | `XEPC` (58455043) | `~/.xepay` |
-| Testnet | `-testnet` | 12255 | 12254 | `ZTES` | `~/.xepay-testnet` |
-| Regtest | `-regtest` | 18444 | 18443 | `ZREG` | `~/.xepay-regtest` |
+| Mainnet | (none) | 7555 | 7554 | `XEP2` (58455032) | `~/.xepay` |
+| Testnet | `-testnet` | 12255 | 12254 | `ZTE2` | `~/.xepay-testnet` |
+| Regtest | `-regtest` | 18444 | 18443 | `ZRE2` | `~/.xepay-regtest` |
 
-Genesis (message `XEPAY Genesis - 2026`):
+Genesis (message `XEPAY Genesis - 2026`; mined again for the Ed25519 hard fork, see `docs/HARD_FORK_ED25519.md`):
 
 | Network | Timestamp (UTC) | Hash |
 |---|---|---|
-| Mainnet | 2026-11-15 09:09:40 | `00000828c058152573d532f6cfbacd535fec17f084a0aadfcc9dfaca6de69a5f` |
-| Testnet | 2026-11-15 09:12:12 | `000009e097b67cc9806255f29717695be465077fb2b6693d8bb2cf3720c2a5ef` |
-| Regtest | 2026-11-15 09:13:24 | `7376a1f85b4b34bdb47ba581cbce501a96284560425614764da3082a3e14fa8e` |
+| Mainnet | 2026-11-15 09:09:40 | `0000078c687740a60c7e9e44a1ad5d569c02fb5f302c56de32a45a8dc2c70f85` |
+| Testnet | 2026-11-15 09:12:12 | `000009e985be570eaa26846d2a8ce19ce4b01785f507023755a28d99b9460216` |
+| Regtest | 2026-11-15 09:13:24 | `30059a35fa918522f8c69ae3870740828c98bf3ee1d59f0db38864f0517676f9` |
 
 The genesis block is immutable and depends on genesis parameters only (see
 `GENESIS_AND_RULES.md`). The node mines it at start and refuses to run if it does not
