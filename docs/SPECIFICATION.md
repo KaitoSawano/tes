@@ -135,9 +135,9 @@ filled from a synced node with `xepay generatecheckpoints`.
 
 | Network | Flag | P2P port | RPC port | Magic | Data directory |
 |---|---|---|---|---|---|
-| Mainnet | (none) | 7555 | 7554 | `XEP2` (58455032) | `~/.xepay` |
-| Testnet | `-testnet` | 12255 | 12254 | `ZTE2` | `~/.xepay-testnet` |
-| Regtest | `-regtest` | 18444 | 18443 | `ZRE2` | `~/.xepay-regtest` |
+| Mainnet | (none) | 7555 | 7554 | `XEPA` (58455041) | `~/.xepay` |
+| Testnet | `-testnet` | 12255 | 12254 | `XTES` (58544553) | `~/.xepay-testnet` |
+| Regtest | `-regtest` | 18444 | 18443 | `XREG` (58524547) | `~/.xepay-regtest` |
 
 Genesis (message `XEPAY Genesis - 2026`; mined again for the Ed25519 hard fork, see `docs/HARD_FORK_ED25519.md`):
 

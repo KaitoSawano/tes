@@ -12,7 +12,7 @@ are invalid on the new one, so this is a **hard fork and a new network**.
 | Mainnet genesis hash | `00000828c058...9a5f` | `0000078c687740a60c7e9e44a1ad5d569c02fb5f302c56de32a45a8dc2c70f85` |
 | Testnet genesis hash | `000009e097b6...a5ef` | `000009e985be570eaa26846d2a8ce19ce4b01785f507023755a28d99b9460216` |
 | Regtest genesis hash | `7376a1f85b4b...fa8e` | `30059a35fa918522f8c69ae3870740828c98bf3ee1d59f0db38864f0517676f9` |
-| Network magic (main / test / regtest) | `XEPC` / `ZTES` / `ZREG` | `XEP2` / `ZTE2` / `ZRE2` |
+| Network magic (main / test / regtest) | `XEPC` / `ZTES` / `ZREG` | `XEPA` / `XTES` / `XREG` |
 | P2P protocol version | 1 | 2 (version 1 peers are refused in the handshake) |
 | Transaction signing digest | old format | `XEPAY_TX_V1 ...` with the new magic as chain id |
 

@@ -184,7 +184,8 @@ pub const MINER_CONFIRMATION_WINDOW: u64 = 69_120;
 // Mainnet parameters
 // ----------------------------------------------------------------------
 
-pub const NETWORK_MAGIC_MAIN: [u8; 4] = [0x58, 0x45, 0x50, 0x32]; // "XEP2" (hard fork: was "XEPC")
+// The magic is exactly 4 bytes (it sits in every P2P message header), so "XEPAY" does not fit: "XEPA".
+pub const NETWORK_MAGIC_MAIN: [u8; 4] = [0x58, 0x45, 0x50, 0x41]; // "XEPA" (hard fork: was "XEPC")
 pub const DEFAULT_PORT_MAIN: u16 = 7555;
 pub const DEFAULT_RPC_PORT_MAIN: u16 = 7554;
 pub const DATADIR_NAME_MAIN: &str = ".xepay";
@@ -198,7 +199,7 @@ pub const GENESIS_NBITS_MAIN: u32 = 0x1e0ffff0;
 // Testnet parameters
 // ----------------------------------------------------------------------
 
-pub const NETWORK_MAGIC_TEST: [u8; 4] = [0x5a, 0x54, 0x45, 0x32]; // "ZTE2" (hard fork: was "ZTES")
+pub const NETWORK_MAGIC_TEST: [u8; 4] = [0x58, 0x54, 0x45, 0x53]; // "XTES" (hard fork: was "ZTES")
 pub const DEFAULT_PORT_TEST: u16 = 12255;
 pub const DEFAULT_RPC_PORT_TEST: u16 = 12254;
 pub const DATADIR_NAME_TEST: &str = ".xepay-testnet";
@@ -210,7 +211,7 @@ pub const GENESIS_NBITS_TEST: u32 = 0x1e0ffff0;
 // Regtest parameters
 // ----------------------------------------------------------------------
 
-pub const NETWORK_MAGIC_REGTEST: [u8; 4] = [0x5a, 0x52, 0x45, 0x32]; // "ZRE2" (hard fork: was "ZREG")
+pub const NETWORK_MAGIC_REGTEST: [u8; 4] = [0x58, 0x52, 0x45, 0x47]; // "XREG" (hard fork: was "ZREG")
 pub const DEFAULT_PORT_REGTEST: u16 = 18444;
 pub const DEFAULT_RPC_PORT_REGTEST: u16 = 18443;
 pub const DATADIR_NAME_REGTEST: &str = ".xepay-regtest";
