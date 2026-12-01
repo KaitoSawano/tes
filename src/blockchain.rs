@@ -1086,9 +1086,19 @@ impl Blockchain {
                 })?;
         }
         self.note_address(&block.mined_for);
+        // The including miner gets subsidy - uncle rewards + fees (`reward`).
         self.state
             .credit_reward(&block.mined_for, block.reward, block.index)
             .map_err(|e| format!("failed to credit reward for block {}: {}", block.index, e))?;
+        // Every uncle miner gets 1/UNCLE_REWARD_DIVISOR of the subsidy, taken out
+        // of the same subsidy, in block order (the order is part of the state).
+        let uncle_reward = Block::uncle_reward_for(block.subsidy);
+        for u in &block.uncles {
+            self.note_address(&u.mined_for);
+            self.state
+                .credit_reward(&u.mined_for, uncle_reward, block.index)
+                .map_err(|e| format!("failed to credit uncle reward for block {}: {}", block.index, e))?;
+        }
         self.state.pending_root()
     }
 
@@ -1101,6 +1111,9 @@ impl Blockchain {
     /// state on disk and in memory is untouched, so a bad block or a
     /// crash can never leave a half-applied state.
     pub fn connect_block(&mut self, block: &Block) -> Result<(), String> {
+        // Uncles must descend from this very chain. Every path that connects a
+        // block (mining, sync, reorganization, reindex) passes here.
+        validation::rule_block_uncle_ancestry(self, block).map_err(|e| e.to_string())?;
         self.state.abort_block();
         self.state.begin_block()?;
         let root = match self.stage_block(block) {
@@ -1147,11 +1160,70 @@ impl Blockchain {
         next_index: u64,
         subsidy: u64,
     ) -> Result<(Vec<Transaction>, u64, String), String> {
+        // No uncles: the state root below matches a block without uncles.
+        self.build_block_candidate_with_uncles(candidates, miner, next_index, subsidy, &[])
+    }
+
+    /// Same as `build_block_candidate`, for a block that includes `uncles`: the
+    /// simulated rewards (and so the state root) follow the uncle split.
+    pub fn build_block_candidate_with_uncles(
+        &mut self,
+        candidates: Vec<Transaction>,
+        miner: &str,
+        next_index: u64,
+        subsidy: u64,
+        uncles: &[Block],
+    ) -> Result<(Vec<Transaction>, u64, String), String> {
         self.state.abort_block();
         self.state.begin_block()?;
-        let r = self.build_candidate_inner(candidates, miner, next_index, subsidy);
+        let r = self.build_candidate_inner(candidates, miner, next_index, subsidy, uncles);
         self.state.abort_block();
         r
+    }
+
+    /// Pick the uncles for the block at `next_index` out of `forks` (stale
+    /// blocks the node has seen). A fork block is taken only when the full
+    /// uncle rules accept it for that block, at most `max_uncles_per_block`
+    /// of them, oldest first (they are the closest to expiring).
+    pub fn select_uncles(&self, forks: &[Block], next_index: u64) -> Vec<Block> {
+        let limit = crate::consensus::rules::max_uncles_per_block_at(next_index);
+        if limit == 0 {
+            return Vec::new();
+        }
+        let mut sorted: Vec<&Block> = forks.iter().collect();
+        sorted.sort_by(|a, b| a.index.cmp(&b.index).then_with(|| a.hash.cmp(&b.hash)));
+        let mut picked: Vec<Block> = Vec::new();
+        for f in sorted {
+            if picked.len() >= limit {
+                break;
+            }
+            let mut h = f.header_only();
+            h.uncles.clear();
+            // Try the block as it would look with the uncles picked so far plus this one.
+            let mut trial = picked.clone();
+            trial.push(h.clone());
+            let mut probe = match Block::new_for(
+                next_index,
+                String::new(),
+                0,
+                0,
+                0,
+                Vec::new(),
+                String::new(),
+                0,
+            ) {
+                Ok(b) => b,
+                Err(_) => continue,
+            };
+            probe.uncles = trial;
+            probe.uncles_hash = Block::compute_uncles_hash(&probe.uncles);
+            if validation::rule_block_uncles_header(&probe).is_ok()
+                && validation::rule_block_uncle_ancestry(self, &probe).is_ok()
+            {
+                picked.push(h);
+            }
+        }
+        picked
     }
 
     fn build_candidate_inner(
@@ -1160,6 +1232,7 @@ impl Blockchain {
         miner: &str,
         next_index: u64,
         subsidy: u64,
+        uncles: &[Block],
     ) -> Result<(Vec<Transaction>, u64, String), String> {
         // Highest fee rate first (as miners normally do). A sender's
         // transactions must stay in nonce order, so each sender has a
@@ -1223,10 +1296,19 @@ impl Blockchain {
                 queues.remove(&sender);
             }
         }
+        // The same split `stage_block` applies: the miner gets the subsidy minus
+        // the uncle rewards plus the fees, every uncle miner gets its share.
+        let uncle_reward = Block::uncle_reward_for(subsidy);
+        let paid = Block::uncles_total_for(subsidy, uncles.len())
+            .ok_or_else(|| "uncle reward overflow".to_string())?;
         let reward = subsidy
-            .checked_add(fees)
+            .checked_sub(paid)
+            .and_then(|net| net.checked_add(fees))
             .ok_or_else(|| "block reward overflow".to_string())?;
         self.state.credit_reward(miner, reward, next_index)?;
+        for u in uncles {
+            self.state.credit_reward(&u.mined_for, uncle_reward, next_index)?;
+        }
         let root = self.state.pending_root()?;
         Ok((valid, fees, root))
     }

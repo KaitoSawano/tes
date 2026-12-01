@@ -467,19 +467,156 @@ pub fn rule_block_subsidy(block: &Block) -> Result<(), ValidationError> {
     Ok(())
 }
 
+/// The amount the miner of `block` must be credited: the subsidy, minus what
+/// the uncles take out of it, plus the fees. The uncle rewards come OUT of the
+/// subsidy, so a block never creates more than its subsidy.
+pub fn expected_block_reward(block: &Block) -> Result<u64, ValidationError> {
+    let paid = Block::uncles_total_for(block.subsidy, block.uncles.len())
+        .ok_or_else(|| ValidationError::new("E046", "uncle reward overflow"))?;
+    let net = block.subsidy.checked_sub(paid)
+        .ok_or_else(|| ValidationError::new("E046", "uncle rewards exceed the subsidy"))?;
+    net.checked_add(block.total_fees)
+        .ok_or_else(|| ValidationError::new("E046", "block reward overflow"))
+}
+
 pub fn rule_block_reward(block: &Block) -> Result<(), ValidationError> {
     // FIX: Use checked_add to prevent overflow if a miner tries to claim u64::MAX
-    let expected = block.subsidy.checked_add(block.total_fees)
-        .ok_or_else(|| ValidationError::new("E046", "block reward overflow"))?;
+    let expected = expected_block_reward(block)?;
 
     if block.reward != expected {
         return Err(ValidationError::new(
             "E046",
             format!(
-                "reward for block {} is invalid: got {}, expected {} (subsidy {} + fees {})",
+                "reward for block {} is invalid: got {}, expected {} (subsidy {} - uncles + fees {})",
                 block.index, block.reward, expected, block.subsidy, block.total_fees
             ),
         ));
+    }
+    Ok(())
+}
+
+/// Uncle checks that need only the block itself (so they also run for blocks
+/// on a side branch): count, commitment, and for every uncle its distance,
+/// shape, hash and proof of work. Codes E070 to E076.
+pub fn rule_block_uncles_header(block: &Block) -> Result<(), ValidationError> {
+    if block.index == 0 {
+        return Ok(());
+    }
+    if !rules::uncles_active(block.index) {
+        if !block.uncles.is_empty() || !block.uncles_hash.is_empty() {
+            return Err(ValidationError::new(
+                "E070",
+                format!("uncles are not allowed in block {} (before activation)", block.index),
+            ));
+        }
+        return Ok(());
+    }
+    let limit = rules::max_uncles_per_block_at(block.index);
+    if block.uncles.len() > limit {
+        return Err(ValidationError::new(
+            "E070",
+            format!("block {} has {} uncles, the limit is {}", block.index, block.uncles.len(), limit),
+        ));
+    }
+    let expected = Block::compute_uncles_hash(&block.uncles);
+    if block.uncles_hash != expected {
+        return Err(ValidationError::new(
+            "E071",
+            format!("uncles hash of block {} does not match its uncles", block.index),
+        ));
+    }
+    let max_depth = rules::max_uncle_depth_at(block.index);
+    let mut seen: Vec<&str> = Vec::new();
+    for u in &block.uncles {
+        // Distance: at least one block back, at most `max_depth`. The uncle
+        // must also use the header-only hash layout, so its hash can be
+        // recomputed from the header alone.
+        if u.index == 0
+            || u.index >= block.index
+            || block.index - u.index > max_depth
+            || !rules::uncles_active(u.index)
+        {
+            return Err(ValidationError::new(
+                "E072",
+                format!("uncle {} is out of range for block {}", u.hash, block.index),
+            ));
+        }
+        if !u.transactions.is_empty() || !u.uncles.is_empty() {
+            return Err(ValidationError::new("E073", "an uncle must be a bare header"));
+        }
+        if u.hash != u.calculate_hash() {
+            return Err(ValidationError::new("E074", "uncle hash does not match its header"));
+        }
+        rule_block_version(u)?;
+        rule_block_state_root_format(u)?;
+        if u.mined_for.is_empty() {
+            return Err(ValidationError::new("E049", "an uncle has an empty mined_for address"));
+        }
+        if !pow::block_meets_pow(u) {
+            return Err(ValidationError::new(
+                "E075",
+                format!("uncle {} does not meet its proof of work target", u.hash),
+            ));
+        }
+        if seen.contains(&u.hash.as_str()) {
+            return Err(ValidationError::new("E076", "the same uncle is included twice"));
+        }
+        seen.push(u.hash.as_str());
+    }
+    Ok(())
+}
+
+/// Uncle checks that need the chain the block is connected to: every uncle
+/// must be a child of an ancestor of `block`, must not be on the chain itself,
+/// must use the difficulty of its height, must not have been included before
+/// and must pay a valid address. Codes E077 to E079. Looks blocks up by index,
+/// so it works for the live chain (the parent is the tip) and for a replay.
+pub fn rule_block_uncle_ancestry(chain: &Blockchain, block: &Block) -> Result<(), ValidationError> {
+    for u in &block.uncles {
+        let at = |i: u64| chain.chain.get(i as usize).filter(|b| b.index == i);
+        let parent = at(u.index.saturating_sub(1));
+        let sibling = at(u.index);
+        let (parent, sibling) = match (parent, sibling) {
+            (Some(p), Some(s)) => (p, s),
+            _ => {
+                return Err(ValidationError::new(
+                    "E077",
+                    format!("uncle {} has no known ancestors on this chain", u.hash),
+                ))
+            }
+        };
+        if parent.hash != u.previous_hash {
+            return Err(ValidationError::new(
+                "E077",
+                format!("uncle {} is not a child of an ancestor of block {}", u.hash, block.index),
+            ));
+        }
+        if sibling.hash == u.hash {
+            return Err(ValidationError::new(
+                "E078",
+                format!("uncle {} is a block of the chain itself", u.hash),
+            ));
+        }
+        if u.nbits != sibling.nbits {
+            return Err(ValidationError::new(
+                "E078",
+                format!("uncle {} does not use the difficulty of its height", u.hash),
+            ));
+        }
+        // Not already included by one of the blocks between the uncle and this block.
+        for j in (u.index + 1)..block.index {
+            if let Some(b) = at(j) {
+                if b.uncles.iter().any(|x| x.hash == u.hash) {
+                    return Err(ValidationError::new(
+                        "E079",
+                        format!("uncle {} was already included in block {}", u.hash, j),
+                    ));
+                }
+            }
+        }
+        rule_address_format(&u.mined_for, chain).map_err(|_| {
+            ValidationError::new("E049", format!("uncle {} has an invalid mined_for address", u.hash))
+        })?;
     }
     Ok(())
 }
@@ -1136,6 +1273,8 @@ pub fn validate_block(
     rule_block_roots(block)?;
     rule_block_subsidy(block)?;
     rule_block_total_fees(block)?;
+    rule_block_uncles_header(block)?;
+    rule_block_uncle_ancestry(chain, block)?;
     rule_block_reward(block)?;
     rule_block_coinbase_consistent(block)?;
     rule_mined_for_valid(block, chain)?;
@@ -1267,9 +1406,14 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
             return Err(ValidationError::new("E031",
                 format!("subsidy for block {} does not match the era: got {}, expected {}", cur_index, cur_subsidy, expected_subsidy)));
         }
-        let expected_reward = cur_subsidy.checked_add(cur_total_fees).ok_or_else(|| {
-            ValidationError::new("E046", "block reward overflow")
-        })?;
+        {
+            // Uncles are checked against the chain as it was when the block
+            // was connected (blocks are found by index, so the full vector works).
+            let cur = chain.chain[i].clone();
+            rule_block_uncles_header(&cur)?;
+            rule_block_uncle_ancestry(chain, &cur)?;
+        }
+        let expected_reward = expected_block_reward(&chain.chain[i])?;
         if cur_reward != expected_reward {
             return Err(ValidationError::new("E046",
                 format!("reward for block {} is invalid: got {}, expected {} (subsidy {} + fees {})", cur_index, cur_reward, expected_reward, cur_subsidy, cur_total_fees)));

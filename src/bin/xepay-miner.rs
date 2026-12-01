@@ -67,6 +67,11 @@ fn main() {
         let mempool: Vec<Transaction> =
             serde_json::from_value(template["mempool"].clone()).unwrap_or_default();
 
+        // Uncles chosen by the node (header-only blocks); the node already
+        // applied their rewards to the state root of the template.
+        let uncles: Vec<Block> =
+            serde_json::from_value(template["uncles"].clone()).unwrap_or_default();
+
         let block_previous_hash = previous_hash.clone(); // for the tip watcher below
         let mut block = match Block::new_for(
             height,
@@ -78,7 +83,7 @@ fn main() {
             target_address.clone(),
             previous_chainwork,
         ) {
-            Ok(b) => b.with_state_root(
+            Ok(b) => b.with_uncles(uncles).with_state_root(
                 template["state_root"].as_str().unwrap_or("").to_string(),
             ),
             Err(e) => {

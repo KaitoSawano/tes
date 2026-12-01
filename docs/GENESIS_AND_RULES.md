@@ -25,7 +25,7 @@ They define block 0 and are the ONLY inputs of the genesis hash. All of them are
 | Identity | network name, `HASH_ALGO` |
 | Signatures | `SIGNATURE_ALGO` ("Ed25519"), `PUBLIC_KEY_SIZE`, `SECRET_KEY_SIZE`, `SIGNATURE_SIZE` |
 | Transaction key encoding | `TX_PUBKEY_FORMAT` plus two probe digests (see below) |
-| Supply | `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD(_XEPC)`, `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `DECIMALS`, `ALD_PER_XEPC` |
+| Supply | `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD(_XEPC)`, `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `UNCLE_REWARD_DIVISOR`, `DECIMALS`, `ALD_PER_XEPC` |
 | Time and work | `POW_TARGET_SPACING_SECS` (15), `DIFFICULTY_ADJUST_INTERVAL`, `POW_LIMIT` |
 | Addresses | Bech32 prefix of the network (`BECH32_HRP_MAIN/TEST/REGTEST`) |
 
@@ -48,7 +48,7 @@ are isolated.
 ## 2. Rule parameters
 
 `MAX_TX_PER_BLOCK`, `COINBASE_MATURITY`, `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`,
-`MAX_INPUTS_PER_TX`, `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`, the soft fork
+`MAX_INPUTS_PER_TX`, `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`, `MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH`, the soft fork
 deployments (`softfork_fingerprint`) and `SUBSIDY_HALVING_INTERVAL`.
 
 They never enter the genesis hash, nor `consensus_fingerprint_for()`. They are covered by the separate

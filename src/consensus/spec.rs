@@ -181,6 +181,13 @@ pub const SUBSIDY_HALVING_INTERVAL: u64 = 5_200_000;
 pub const REWARD_REDUCTION_NUMERATOR: u64 = 9;
 pub const REWARD_REDUCTION_DENOMINATOR: u64 = 10;
 
+// Uncle reward divisor: the miner of an uncle block receives
+// `subsidy / UNCLE_REWARD_DIVISOR` (1/32 of the block reward of the block that
+// includes it). The amount is TAKEN FROM the subsidy of the including block, so
+// the total created per block never exceeds the subsidy and MAX_SUPPLY stays
+// exact. It shapes the emission, so it is a FATAL (genesis) parameter.
+pub const UNCLE_REWARD_DIVISOR: u64 = 32;
+
 // There is no limit on the number of eras (the emission model has none). With
 // a 10% reduction and integer rounding the reward reaches 0 Aldian by itself,
 // after about 185 eras, and stays 0.
@@ -257,6 +264,7 @@ pub fn initial_reward() -> u64 { INITIAL_REWARD }
 pub fn subsidy_halving_interval() -> u64 { SUBSIDY_HALVING_INTERVAL }
 pub fn reward_reduction_numerator() -> u64 { REWARD_REDUCTION_NUMERATOR }
 pub fn reward_reduction_denominator() -> u64 { REWARD_REDUCTION_DENOMINATOR }
+pub fn uncle_reward_divisor() -> u64 { UNCLE_REWARD_DIVISOR }
 pub fn pow_target_spacing_secs() -> u64 { POW_TARGET_SPACING_SECS }
 pub fn pow_target_timespan_secs() -> u64 { POW_TARGET_TIMESPAN_SECS }
 pub fn miner_confirmation_window() -> u64 { MINER_CONFIRMATION_WINDOW }

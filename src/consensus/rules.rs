@@ -10,6 +10,7 @@
 //! The rule parameters are: `MAX_TX_PER_BLOCK`, `COINBASE_MATURITY`,
 //! `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`, `MAX_INPUTS_PER_TX`,
 //! `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`,
+//! `MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH`,
 //! the soft fork deployments, and `SUBSIDY_HALVING_INTERVAL`.
 
 // The number of blocks a coinbase reward must mature before it can be spent.
@@ -50,6 +51,14 @@ pub const MAX_MESSAGE_LEN: usize = 512;
 /// This amount is returned to the sender, but forces the sender to
 /// pay a real fee for the on-chain space.
 pub const MIN_MESSAGE_AMOUNT: u64 = 1;
+
+// Uncle blocks. A block that lost the race for a height (a stale block) can be
+// included by a later block of the main chain, and its miner is paid
+// `subsidy / UNCLE_REWARD_DIVISOR` (a genesis parameter) out of the including
+// block's subsidy. Rule parameters: the most uncles one block may carry and how
+// far back an uncle may lie.
+pub const MAX_UNCLES_PER_BLOCK: usize = 2;
+pub const MAX_UNCLE_DEPTH: u64 = 6;
 
 // Helper function to return the BASE maximum number of transactions per block.
 // Height-aware code must use `max_tx_per_block_at`.
@@ -99,6 +108,11 @@ pub struct RuleSet {
     /// that keep the reward from growing; `MAX_SUPPLY` (a genesis parameter)
     /// stays the hard cap either way.
     pub subsidy_halving_interval: u64,
+    /// Maximum number of uncle blocks a block may include (0 switches uncles off).
+    pub max_uncles_per_block: usize,
+    /// Maximum distance in blocks between an uncle and the block that
+    /// includes it (the uncle must be at most this many generations back).
+    pub max_uncle_depth: u64,
 }
 
 /// The base rules, valid from block 1 until the first era.
@@ -113,6 +127,8 @@ pub const BASE_RULES: RuleSet = RuleSet {
     max_outputs_per_tx: MAX_OUTPUTS_PER_TX,
     miner_confirmation_window: crate::consensus::spec::MINER_CONFIRMATION_WINDOW,
     subsidy_halving_interval: crate::consensus::spec::SUBSIDY_HALVING_INTERVAL,
+    max_uncles_per_block: MAX_UNCLES_PER_BLOCK,
+    max_uncle_depth: MAX_UNCLE_DEPTH,
 };
 
 /// A rule change that takes effect at `activation_height`.
@@ -229,6 +245,26 @@ pub fn subsidy_halving_interval_at(height: u64) -> u64 {
     rules_at(height).subsidy_halving_interval
 }
 
+/// Maximum uncles a block at `height` may include.
+pub fn max_uncles_per_block_at(height: u64) -> usize {
+    if uncles_active(height) {
+        rules_at(height).max_uncles_per_block
+    } else {
+        0
+    }
+}
+
+/// Maximum uncle distance for a block at `height`.
+pub fn max_uncle_depth_at(height: u64) -> u64 {
+    rules_at(height).max_uncle_depth
+}
+
+/// Uncles are carried in the header-hash layout (the `uncles_hash`), so they
+/// are available from the state root activation height on, never at genesis.
+pub fn uncles_active(height: u64) -> bool {
+    height != 0 && state_root_active(height)
+}
+
 /// Version a block at `height` must carry. The genesis block has its own frozen
 /// version (`genesis::GENESIS_BLOCK_VERSION`).
 pub fn block_version_at(height: u64) -> u32 {
@@ -264,6 +300,7 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             || r.min_message_amount == 0
             || r.miner_confirmation_window == 0
             || r.subsidy_halving_interval == 0
+            || (r.max_uncles_per_block > 0 && r.max_uncle_depth == 0)
         {
             return Err(format!("rule era at {} has an unusable value", era.activation_height));
         }
@@ -284,7 +321,7 @@ pub fn validate_schedule() -> Result<(), String> {
 pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
     let text = |r: &RuleSet| {
         format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             r.max_tx_per_block,
             r.coinbase_maturity,
             r.max_note_len,
@@ -294,7 +331,9 @@ pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
             r.max_inputs_per_tx,
             r.max_outputs_per_tx,
             r.miner_confirmation_window,
-            r.subsidy_halving_interval
+            r.subsidy_halving_interval,
+            r.max_uncles_per_block,
+            r.max_uncle_depth
         )
     };
     let mut parts: Vec<String> = vec![format!("base:{}", text(&BASE_RULES))];

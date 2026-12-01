@@ -53,6 +53,7 @@ pub fn consensus_fingerprint_for(network: Network) -> String {
         spec::INITIAL_REWARD.to_string(),
         spec::REWARD_REDUCTION_NUMERATOR.to_string(),
         spec::REWARD_REDUCTION_DENOMINATOR.to_string(),
+        spec::UNCLE_REWARD_DIVISOR.to_string(),
         spec::POW_TARGET_SPACING_SECS.to_string(),
         spec::DIFFICULTY_ADJUST_INTERVAL.to_string(),
         pow::pow_limit_for(network).to_string(),
@@ -172,6 +173,7 @@ pub use spec::pow_target_spacing_secs;
 pub use spec::pow_target_timespan_secs;
 pub use spec::protocol_version;
 pub use spec::reward_reduction_denominator;
+pub use spec::uncle_reward_divisor;
 pub use spec::reward_reduction_numerator;
 pub use spec::signature_algo;
 pub use spec::subsidy_halving_interval;

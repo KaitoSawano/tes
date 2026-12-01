@@ -52,6 +52,16 @@ pub struct Block {
     /// `transaction_root`. See `compute_receipt_root`.
     #[serde(default)]
     pub receipt_root: String,
+    /// Commitment to the uncle headers of this block (hex), part of the header
+    /// hash from the state root activation height. See `compute_uncles_hash`.
+    /// Empty below that height.
+    #[serde(default)]
+    pub uncles_hash: String,
+    /// Uncle blocks included by this block, as header-only blocks (no
+    /// transactions, no uncles of their own). Part of the block body: the hash
+    /// covers them through `uncles_hash`.
+    #[serde(default)]
+    pub uncles: Vec<Block>,
 }
 
 /// Block layout written before `state_root` existed (bincode is not
@@ -112,7 +122,61 @@ impl Block {
             state_root: String::new(),
             transaction_root: String::new(),
             receipt_root: String::new(),
+            uncles_hash: String::new(),
+            uncles: Vec::new(),
         })
+    }
+
+    /// Domain separated commitment to a list of uncle headers: the count and
+    /// the uncle hashes in order. The empty list has a fixed value.
+    pub fn compute_uncles_hash(uncles: &[Block]) -> String {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(b"XEPAY_UNCLES|");
+        payload.extend_from_slice(&(uncles.len() as u64).to_be_bytes());
+        for u in uncles {
+            payload.extend_from_slice(u.hash.as_bytes());
+            payload.push(0);
+        }
+        sha3_256_hex(&payload)
+    }
+
+    /// Reward of ONE uncle for a block whose subsidy is `subsidy`. It is taken
+    /// out of that subsidy, never added to it.
+    pub fn uncle_reward_for(subsidy: u64) -> u64 {
+        subsidy / spec::UNCLE_REWARD_DIVISOR
+    }
+
+    /// Total paid to the miners of `count` uncles out of `subsidy`.
+    pub fn uncles_total_for(subsidy: u64, count: usize) -> Option<u64> {
+        Self::uncle_reward_for(subsidy).checked_mul(count as u64)
+    }
+
+    /// Attach uncles (header-only copies), set `uncles_hash`, lower the
+    /// miner's `reward` by the uncle rewards and refresh the hash. Below the
+    /// uncle activation height this does nothing.
+    pub fn with_uncles(mut self, uncles: Vec<Block>) -> Self {
+        if !rules::uncles_active(self.index) {
+            return self;
+        }
+        self.uncles = uncles
+            .into_iter()
+            .map(|u| {
+                let mut h = u.header_only();
+                h.uncles.clear();
+                h
+            })
+            .collect();
+        self.uncles_hash = Self::compute_uncles_hash(&self.uncles);
+        // reward = subsidy - uncle rewards + fees; it can never underflow
+        // because 1/32 of the subsidy times at most a few uncles stays below it
+        // (the validation rejects anything else).
+        let paid = Self::uncles_total_for(self.subsidy, self.uncles.len()).unwrap_or(0);
+        self.reward = self
+            .subsidy
+            .saturating_sub(paid)
+            .saturating_add(self.total_fees);
+        self.hash = self.calculate_hash();
+        self
     }
 
     /// Set the state root and refresh the hash.
@@ -149,6 +213,7 @@ impl Block {
     pub fn header_only(&self) -> Block {
         let mut h = self.clone();
         h.transactions.clear();
+        h.uncles.clear(); // the header commits to them through `uncles_hash`
         h
     }
 
@@ -411,7 +476,12 @@ impl Block {
             state_root: String::new(),
             transaction_root: String::new(),
             receipt_root: String::new(),
+            uncles_hash: String::new(),
+            uncles: Vec::new(),
         };
+        if rules::uncles_active(index) {
+            b.uncles_hash = Self::compute_uncles_hash(&b.uncles);
+        }
         if rules::header_roots_active(index) {
             b.transaction_root = Self::compute_transaction_root(&b.transactions);
             b.receipt_root = Self::compute_receipt_root(&b.transactions);
@@ -482,6 +552,8 @@ impl Block {
             state_root: roots.state_root,
             transaction_root: roots.transaction_root,
             receipt_root: roots.receipt_root,
+            uncles_hash: String::new(), // the genesis header has no uncle commitment
+            uncles: Vec::new(),
         }
     }
 
@@ -595,6 +667,8 @@ impl Block {
             payload.extend_from_slice(self.transaction_root.as_bytes());
             payload.push(0);
             payload.extend_from_slice(self.receipt_root.as_bytes());
+            payload.push(0);
+            payload.extend_from_slice(self.uncles_hash.as_bytes());
             payload.push(0);
             return sha3_256_hex(&payload);
         }

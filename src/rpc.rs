@@ -666,12 +666,25 @@ impl RpcHandler {
         // batch (the live state is never touched). The same call yields
         // the post-block state root the miner must commit to.
         let candidates = c.mempool.clone();
-        let (mempool_snapshot, total_fees, state_root) =
-            match c.build_block_candidate(candidates, &mining_address, next_height, subsidy) {
-                Ok(v) => v,
-                Err(e) => return RpcResponse::err(&format!("template failed: {}", e)),
-            };
-        let reward = match subsidy.checked_add(total_fees) {
+        // Stale blocks the new block may include as uncles (their miners are
+        // paid out of the subsidy; the state root below already reflects it).
+        let forks = crate::storage::load_uncle_candidates(c.height());
+        let uncles = c.select_uncles(&forks, next_height);
+        let (mempool_snapshot, total_fees, state_root) = match c.build_block_candidate_with_uncles(
+            candidates,
+            &mining_address,
+            next_height,
+            subsidy,
+            &uncles,
+        ) {
+            Ok(v) => v,
+            Err(e) => return RpcResponse::err(&format!("template failed: {}", e)),
+        };
+        let uncle_paid = match crate::block::Block::uncles_total_for(subsidy, uncles.len()) {
+            Some(v) => v,
+            None => return RpcResponse::err("uncle reward overflow"),
+        };
+        let reward = match subsidy.checked_sub(uncle_paid).and_then(|n| n.checked_add(total_fees)) {
             Some(v) => v,
             None => return RpcResponse::err("block reward overflow"),
         };
@@ -695,6 +708,7 @@ impl RpcHandler {
             "total_fees_xepc": to_coin(total_fees),
             "total_fees_ald": to_aldian(total_fees),
             "mempool": mempool_snapshot,
+            "uncles": uncles,
             "min_relay_fee_per_byte": blockchain::MIN_RELAY_FEE_PER_BYTE,
         }))
     }
@@ -1370,6 +1384,7 @@ impl RpcHandler {
                 previous_chainwork,
                 total_fees,
                 state_root,
+                uncles,
             ) = {
                 let mut chain = self.state.chain.blocking_write();
                 let prev = chain.chain.last().unwrap().clone();
@@ -1385,11 +1400,15 @@ impl RpcHandler {
                 // while the (long) proof of work runs, so an interrupt or
                 // crash cannot leave a half-applied block behind.
                 let candidates = chain.mempool.clone();
-                let (valid_txs, total_fees, root) =
-                    match chain.build_block_candidate(candidates, &addr, next_index, subsidy) {
-                        Ok(v) => v,
-                        Err(e) => return RpcResponse::err(&format!("failed to build block: {}", e)),
-                    };
+                // Include stale blocks as uncles when the rules allow it.
+                let forks = crate::storage::load_uncle_candidates(chain.height());
+                let uncles = chain.select_uncles(&forks, next_index);
+                let (valid_txs, total_fees, root) = match chain.build_block_candidate_with_uncles(
+                    candidates, &addr, next_index, subsidy, &uncles,
+                ) {
+                    Ok(v) => v,
+                    Err(e) => return RpcResponse::err(&format!("failed to build block: {}", e)),
+                };
 
                 (
                     next_index,
@@ -1400,6 +1419,7 @@ impl RpcHandler {
                     prev.chainwork,
                     total_fees,
                     root,
+                    uncles,
                 )
             };
 
@@ -1413,7 +1433,7 @@ impl RpcHandler {
                 addr.clone(),
                 previous_chainwork,
             ) {
-                Ok(b) => b.with_state_root(state_root),
+                Ok(b) => b.with_uncles(uncles).with_state_root(state_root),
                 Err(e) => {
                     return RpcResponse::err(&format!("failed to create block: {}", e));
                 }

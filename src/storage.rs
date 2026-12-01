@@ -42,6 +42,29 @@ pub fn save_side_chain_block(block: &crate::block::Block) -> Result<(), String> 
     Ok(())
 }
 
+/// Stale blocks that the block at `tip_height + 1` may still include as
+/// uncles: valid fork blocks stored on disk whose height lies within the uncle
+/// depth. Returns an empty list when the store cannot be read (a miner then
+/// simply mines without uncles).
+pub fn load_uncle_candidates(tip_height: u64) -> Vec<crate::block::Block> {
+    let next = tip_height.saturating_add(1);
+    let depth = crate::consensus::rules::max_uncle_depth_at(next);
+    let low = next.saturating_sub(depth);
+    let store = match BlockStore::open_default() {
+        Ok(s) => s,
+        Err(_) => return Vec::new(),
+    };
+    let entries = match store.all_valid_forks() {
+        Ok(e) => e,
+        Err(_) => return Vec::new(),
+    };
+    entries
+        .into_iter()
+        .filter(|e| e.height >= low && e.height <= tip_height)
+        .filter_map(|e| store.read_block(&e.hash).ok().flatten())
+        .collect()
+}
+
 /// Switch the status of a stored block. Used during a reorganization to
 /// demote the old active tip to `ValidFork` and promote the new tip to
 /// `Active`.

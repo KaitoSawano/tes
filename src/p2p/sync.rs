@@ -883,6 +883,10 @@ fn validate_block_structural(
     validation::rule_block_merkle_root(block)?;
     validation::rule_block_subsidy(block)?;
     validation::rule_block_total_fees(block)?;
+    // Uncle checks that need only the block; the ancestry part runs when the
+    // block is connected (`Blockchain::connect_block`), because the parent of a
+    // side-branch block may not be on the active chain yet.
+    validation::rule_block_uncles_header(block)?;
     validation::rule_block_reward(block)?;
     validation::rule_block_coinbase_consistent(block)?;
     validation::rule_mined_for_valid(block, chain)?;

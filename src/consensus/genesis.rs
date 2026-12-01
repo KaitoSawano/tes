@@ -68,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "00000cc876071fad75096ba6cc67c458d52410f6614796ccf8cabcc14d6d5c78";
+    "000004976010033899341cff6f46fd1e3c3819da042baee4eae30a385b343e58";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -78,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 1814968;
+pub const EXPECTED_GENESIS_NONCE: u64 = 846638;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -89,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "0000014fe73165e13c16dd20a417ab66cd7931590457e2602c751feb979d9c64";
+    "000009d38185bd3b9b7d651fbd98164930a5d21b9b44bd130f1d9c9f7e882430";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -99,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 191933;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 1086827;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -110,7 +110,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "353621fd55a3a8d29f62d003295b29b8b4718e3a32b0dc0cb213431168d84ec9";
+    "54facab75a69f35bdcd39e371030263f1aab423c6e06c6a1f5c90b69f79fa741";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -312,6 +312,8 @@ pub struct GenesisParams {
     pub initial_reward: u64,
     pub reward_reduction_numerator: u64,
     pub reward_reduction_denominator: u64,
+    /// Uncle reward divisor (the uncle miner gets 1/divisor of the subsidy).
+    pub uncle_reward_divisor: u64,
     /// Block time in seconds (15).
     pub pow_target_spacing_secs: u64,
     /// Blocks per difficulty adjustment.
@@ -351,6 +353,7 @@ impl GenesisParams {
             initial_reward: spec::INITIAL_REWARD,
             reward_reduction_numerator: spec::REWARD_REDUCTION_NUMERATOR,
             reward_reduction_denominator: spec::REWARD_REDUCTION_DENOMINATOR,
+            uncle_reward_divisor: spec::UNCLE_REWARD_DIVISOR,
             pow_target_spacing_secs: spec::POW_TARGET_SPACING_SECS,
             difficulty_adjust_interval: spec::DIFFICULTY_ADJUST_INTERVAL,
             pow_limit: crate::consensus::pow::pow_limit_for(network).to_string(),
@@ -403,6 +406,7 @@ impl GenesisParams {
             self.initial_reward.to_string(),
             self.reward_reduction_numerator.to_string(),
             self.reward_reduction_denominator.to_string(),
+            self.uncle_reward_divisor.to_string(),
             self.pow_target_spacing_secs.to_string(),
             self.difficulty_adjust_interval.to_string(),
             self.pow_limit.clone(),

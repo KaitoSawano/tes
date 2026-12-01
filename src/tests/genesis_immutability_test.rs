@@ -66,6 +66,7 @@ fn every_genesis_parameter_changes_the_genesis_hash() {
         add("initial reward (units)", &|p| p.initial_reward += 1);
         add("reduction numerator", &|p| p.reward_reduction_numerator += 1);
         add("reduction denominator", &|p| p.reward_reduction_denominator += 1);
+        add("uncle reward divisor", &|p| p.uncle_reward_divisor += 1);
         add("public key size", &|p| p.public_key_size += 1);
         add("secret key size", &|p| p.secret_key_size += 1);
         add("signature size", &|p| p.signature_size += 1);
@@ -110,6 +111,7 @@ fn genesis_params_list_has_no_rule_parameter() {
         initial_reward: _,
         reward_reduction_numerator: _,
         reward_reduction_denominator: _,
+        uncle_reward_divisor: _,
         pow_target_spacing_secs: _,
         difficulty_adjust_interval: _,
         pow_limit: _,
@@ -182,6 +184,8 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
             max_outputs_per_tx: 10,
             miner_confirmation_window: 1000,
             subsidy_halving_interval: 1_000_000,
+            max_uncles_per_block: 1,
+            max_uncle_depth: 3,
         },
     }];
     assert!(rules::validate_schedule_in(&schedule).is_ok());
@@ -303,7 +307,9 @@ fn a_block_that_violates_a_checkpoint_is_rejected_not_fatal() {
 }
 
 /// Every rule parameter by its constant name.
-const RULE_PARAMETER_NAMES: [&str; 12] = [
+const RULE_PARAMETER_NAMES: [&str; 14] = [
+    "MAX_UNCLES_PER_BLOCK",
+    "MAX_UNCLE_DEPTH",
     "SUBSIDY_HALVING_INTERVAL",
     "MAX_TX_PER_BLOCK",
     "COINBASE_MATURITY",
@@ -346,6 +352,8 @@ fn rule_parameters_do_not_change_the_genesis_or_the_consensus_fingerprint() {
             max_outputs_per_tx: 10,
             miner_confirmation_window: 1000,
             subsidy_halving_interval: 1_000_000,
+            max_uncles_per_block: 1,
+            max_uncle_depth: 3,
         },
     }];
     for net in NETWORKS {

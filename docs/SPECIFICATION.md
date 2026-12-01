@@ -101,6 +101,22 @@ An address is derived from the SHA3-256 hash of the Ed25519 public key number 0 
 * **Difficulty from the activation:** it restarts at a fixed value and is retargeted every **10 hours = 2,400 blocks**; the change is clamped to 0.25x .. 4x per window and never easier than the proof-of-work limit.
 * Compact `nbits` format; genesis `nbits` 0x1e0ffff0 (mainnet and testnet), 0x207fffff (regtest).
 
+## 6b. Uncle blocks
+
+A block that lost the race for a height (a stale block) can be included by a later block of the main chain as an *uncle*.
+
+| Item | Value | Kind |
+|---|---|---|
+| Reward of one uncle | `subsidy / UNCLE_REWARD_DIVISOR`, divisor 32 | fatal (genesis) |
+| Uncles per block | at most `MAX_UNCLES_PER_BLOCK` = 2 | rule (scheduled) |
+| Distance | 1 to `MAX_UNCLE_DEPTH` = 6 blocks back | rule (scheduled) |
+| Available from | the state root activation height (50,000 on mainnet) | activation height |
+
+* An uncle is carried as a bare header (no transactions, no uncles of its own). The block header commits to the list with `uncles_hash`, which is part of the header hash.
+* An uncle must be a child of an ancestor of the including block, must not be a block of the chain itself, must use the difficulty of its height, must meet its proof of work, and must not have been included before.
+* **The uncle reward is taken out of the subsidy of the including block.** The including miner receives `subsidy - uncle rewards + fees`, each uncle miner receives `subsidy / 32`. A block therefore never creates more than its subsidy and the supply cap of 780,000,000 XEPC stays exact. Including an uncle costs the including miner 1/32 of the subsidy; there is no extra nephew bonus, because that would create money above the subsidy.
+* Error codes: E070 (count / not allowed), E071 (commitment), E072 (distance), E073 (not bare), E074 (hash), E075 (proof of work), E076 (duplicate), E077 (not a child of an ancestor), E078 (on the chain / wrong difficulty), E079 (already included).
+
 ## 7. State root and public key registry
 
 From `STATE_ROOT_ACTIVATION_*` every header carries `state_root`, the root of a
@@ -144,9 +160,9 @@ Genesis (message `XEPAY Genesis - 2026`; mined again for the Ed25519 hard fork, 
 
 | Network | Timestamp (UTC) | Hash |
 |---|---|---|
-| Mainnet | 2026-11-15 09:09:40 | `00000cc876071fad75096ba6cc67c458d52410f6614796ccf8cabcc14d6d5c78` |
-| Testnet | 2026-11-15 09:12:12 | `0000014fe73165e13c16dd20a417ab66cd7931590457e2602c751feb979d9c64` |
-| Regtest | 2026-11-15 09:13:24 | `353621fd55a3a8d29f62d003295b29b8b4718e3a32b0dc0cb213431168d84ec9` |
+| Mainnet | 2026-11-15 09:09:40 | `000004976010033899341cff6f46fd1e3c3819da042baee4eae30a385b343e58` |
+| Testnet | 2026-11-15 09:12:12 | `000009d38185bd3b9b7d651fbd98164930a5d21b9b44bd130f1d9c9f7e882430` |
+| Regtest | 2026-11-15 09:13:24 | `54facab75a69f35bdcd39e371030263f1aab423c6e06c6a1f5c90b69f79fa741` |
 
 The genesis block is immutable and depends on genesis parameters only (see
 `GENESIS_AND_RULES.md`). The node mines it at start and refuses to run if it does not
