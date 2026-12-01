@@ -405,7 +405,6 @@ pub use spec::decimals;
 pub use spec::difficulty_adjust_interval;
 pub use spec::hash_algo;
 pub use spec::initial_reward;
-pub use spec::initial_reward_xepc;
 pub use spec::max_eras;
 pub use spec::max_supply;
 pub use spec::max_supply_xepc;

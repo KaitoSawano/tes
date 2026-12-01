@@ -68,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "0000094591f97b19c0950512669d22473d68164aa79bcdd94482e22bdaad8b00";
+    "000008df6ac81924f6cec55460529289a0f54ad7259da05f5ea91244cd1720b6";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -78,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 489381;
+pub const EXPECTED_GENESIS_NONCE: u64 = 88419;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -89,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "0000032840d9227a990e6711c48ae5da44c2025b7047359fbdfcf45690689d27";
+    "000008f7cd50f2c52fefb15c2789a7783f65dd3d01b5f7305d376cf1b85ba1cd";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -99,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 430891;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 1309519;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -110,7 +110,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "453be7efa6ea596afc76a806e92bdbcf058b0efa2d59eec8713c83460a33202a";
+    "3e430341d10970abde3d8b7929a2bdebae39c4234ecfbe5bf44a402fd950221a";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -309,7 +309,6 @@ pub struct GenesisParams {
     pub ald_per_xepc: u64,
     pub max_supply_xepc: u64,
     pub max_supply: u64,
-    pub initial_reward_xepc: u64,
     pub initial_reward: u64,
     pub reward_reduction_numerator: u64,
     pub reward_reduction_denominator: u64,
@@ -349,7 +348,6 @@ impl GenesisParams {
             ald_per_xepc: spec::ALD_PER_XEPC,
             max_supply_xepc: spec::MAX_SUPPLY_XEPC,
             max_supply: spec::MAX_SUPPLY,
-            initial_reward_xepc: spec::INITIAL_REWARD_XEPC,
             initial_reward: spec::INITIAL_REWARD,
             reward_reduction_numerator: spec::REWARD_REDUCTION_NUMERATOR,
             reward_reduction_denominator: spec::REWARD_REDUCTION_DENOMINATOR,
@@ -402,7 +400,6 @@ impl GenesisParams {
             self.ald_per_xepc.to_string(),
             self.max_supply_xepc.to_string(),
             self.max_supply.to_string(),
-            self.initial_reward_xepc.to_string(),
             self.initial_reward.to_string(),
             self.reward_reduction_numerator.to_string(),
             self.reward_reduction_denominator.to_string(),

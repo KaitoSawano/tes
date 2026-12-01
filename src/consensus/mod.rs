@@ -50,7 +50,6 @@ pub fn consensus_fingerprint_for(network: Network) -> String {
         spec::ALD_PER_XEPC.to_string(),
         spec::MAX_SUPPLY_XEPC.to_string(),
         spec::MAX_SUPPLY.to_string(),
-        spec::INITIAL_REWARD_XEPC.to_string(),
         spec::INITIAL_REWARD.to_string(),
         spec::REWARD_REDUCTION_NUMERATOR.to_string(),
         spec::REWARD_REDUCTION_DENOMINATOR.to_string(),
@@ -166,7 +165,6 @@ pub use spec::decimals;
 pub use spec::difficulty_adjust_interval;
 pub use spec::hash_algo;
 pub use spec::initial_reward;
-pub use spec::initial_reward_xepc;
 pub use spec::max_eras;
 pub use spec::max_supply;
 pub use spec::max_supply_xepc;

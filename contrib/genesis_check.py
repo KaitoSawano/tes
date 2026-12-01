@@ -8,10 +8,15 @@ import hashlib, struct, sys
 
 def sha3_hex(b): return hashlib.sha3_256(b).hexdigest()
 
-SPEC = dict(decimals=8, ald=100_000_000, max_supply_xepc=780_000_000, init_xepc=15,
-            halving=5_200_000, num=9, den=10, max_eras=200, hash_algo="SHA3-256")
-SPEC["max_supply"] = SPEC["max_supply_xepc"] * SPEC["ald"]
-SPEC["init_reward"] = SPEC["init_xepc"] * SPEC["ald"]
+SPEC_V1 = dict(decimals=8, ald=100_000_000, max_supply_xepc=780_000_000, init_xepc=15,
+               halving=5_200_000, num=9, den=10, max_eras=200, hash_algo="SHA3-256")
+SPEC_V1["max_supply"] = SPEC_V1["max_supply_xepc"] * SPEC_V1["ald"]
+SPEC_V1["init_reward"] = SPEC_V1["init_xepc"] * SPEC_V1["ald"]
+# Current parameters: initial reward 15 coins, 10% reduction per era (the era length is a rule, not here).
+SPEC_V2 = dict(decimals=8, ald=100_000_000, max_supply_xepc=780_000_000, num=9, den=10, hash_algo="SHA3-256")
+SPEC_V2["max_supply"] = SPEC_V2["max_supply_xepc"] * SPEC_V2["ald"]
+SPEC_V2["init_reward"] = 15 * SPEC_V2["ald"]
+SPEC = SPEC_V1  # the v1 self test runs on the old parameters; the v2 code switches below
 
 MESSAGE = "XEPAY Genesis - 2026"
 SECRET = "ID Today 15/Nov/2026 Aldianokto, Chaos in the Treasury, Order in the Code"
@@ -130,7 +135,7 @@ def build_v2(net, sig_algo, script):
     probe_txid, probe_sign = probe(net)
     commit = sha3_hex("|".join(str(x) for x in [
         TAG_V2, net, SPEC["hash_algo"], sig_algo, PK_SIZE, SK_SIZE, SIG_SIZE, TX_PUBKEY_FORMAT, probe_txid, probe_sign,
-        SPEC["decimals"], SPEC["ald"], SPEC["max_supply_xepc"], SPEC["max_supply"], SPEC["init_xepc"], SPEC["init_reward"],
+        SPEC["decimals"], SPEC["ald"], SPEC["max_supply_xepc"], SPEC["max_supply"], SPEC["init_reward"],
         SPEC["num"], SPEC["den"], SPACING_SECS, ADJUST_INTERVAL, POW_LIMIT[net], HRP[net],
         MESSAGE, SECRET, n["ts"], script, n["nbits"],
         merkle_root, tx_root, receipt_root, state_root]).encode())
@@ -142,7 +147,7 @@ def header_prefix_suffix_v2(net, sig_algo, script):
     merkle_root, tx_root, receipt_root, state_root = roots
     pre = (struct.pack(">I",1)+struct.pack(">Q",0)+n["ts"].to_bytes(16,"big")+n["mined_at"].encode()+b"\0"
            +b"GENESIS\0"+("0"*64).encode()+b"\0"+merkle_root.encode()+b"\0")
-    mid = (struct.pack(">I",n["nbits"])+struct.pack(">QQQ",15*SPEC["ald"],15*SPEC["ald"],0)
+    mid = (struct.pack(">I",n["nbits"])+struct.pack(">QQQ",SPEC["init_reward"],SPEC["init_reward"],0)
            +commit.encode()+b"\0"+struct.pack(">Q",size)+script.encode()+b"\0"+b"\0"+b"\0"
            +(1).to_bytes(16,"big"))
     # genesis header: state root, transaction root, receipt root, then the legacy transaction bodies
@@ -171,6 +176,7 @@ if __name__ == "__main__":
         print(f"  {net:8s} {'OK' if ok else 'MISMATCH'}")
         if not ok:
             sys.exit(1)
+    SPEC = SPEC_V2
     print("genesis constants of the current layout (v2), copy into src/consensus/genesis.rs:")
     shared = None
     for net, label in [("main", ""), ("test", "TESTNET_"), ("regtest", "REGTEST_")]:

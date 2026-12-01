@@ -7,7 +7,7 @@
 //! Two kinds of parameters live here:
 //!
 //! * FATAL (genesis) parameters: `HASH_ALGO`, `SIGNATURE_ALGO`, `DECIMALS`,
-//!   `ALD_PER_XEPC`, `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD(_XEPC)`,
+//!   `ALD_PER_XEPC`, `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD`,
 //!   `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `POW_TARGET_SPACING_SECS`,
 //!   `DIFFICULTY_ADJUST_INTERVAL`, the genesis timestamp and nbits of every
 //!   network. They are committed in the genesis hash (`consensus::genesis`).
@@ -157,13 +157,19 @@ pub const ALD_PER_XEPC: u64 = 100_000_000;
 // Initial reward: 15 XEPC
 // Reward reduction: 10% per era (not 50% halving)
 // Era interval: 5,200,000 block (~2.47 years)
+// The reward is constant inside an era and reduced when a new era starts, like
+// the era based emission of Ethereum Classic (ECIP-1017), but with these
+// values: 5,200,000 x 15 x (1 + 0.9 + 0.81 + ...) = 780,000,000 XEPC, which is
+// exactly the maximum supply (the genesis block is block 0 of era 0 and counts
+// inside the first era). There are no uncle rewards.
 // Supply exhaustion: ~108 years for 99%, ~200+ years for 99.99%
+// Block time: 15 seconds (see POW_TARGET_SPACING_SECS).
 
 pub const MAX_SUPPLY_XEPC: u64 = 780_000_000;
 pub const MAX_SUPPLY: u64 = MAX_SUPPLY_XEPC * ALD_PER_XEPC;
 
-pub const INITIAL_REWARD_XEPC: u64 = 15;
-pub const INITIAL_REWARD: u64 = INITIAL_REWARD_XEPC * ALD_PER_XEPC;
+// 15 XEPC expressed in Aldian.
+pub const INITIAL_REWARD: u64 = 15 * ALD_PER_XEPC;
 
 // Era interval (5,200,000 block ≈ 2.47 years).
 // RULE parameter: base value only, it does not influence the genesis hash.
@@ -248,7 +254,6 @@ pub fn decimals() -> u32 { DECIMALS }
 pub fn ald_per_xepc() -> u64 { ALD_PER_XEPC }
 pub fn max_supply_xepc() -> u64 { MAX_SUPPLY_XEPC }
 pub fn max_supply() -> u64 { MAX_SUPPLY }
-pub fn initial_reward_xepc() -> u64 { INITIAL_REWARD_XEPC }
 pub fn initial_reward() -> u64 { INITIAL_REWARD }
 pub fn subsidy_halving_interval() -> u64 { SUBSIDY_HALVING_INTERVAL }
 pub fn reward_reduction_numerator() -> u64 { REWARD_REDUCTION_NUMERATOR }

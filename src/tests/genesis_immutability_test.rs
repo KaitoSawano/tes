@@ -63,7 +63,6 @@ fn every_genesis_parameter_changes_the_genesis_hash() {
         add("ald per coin", &|p| p.ald_per_xepc += 1);
         add("max supply (coins)", &|p| p.max_supply_xepc += 1);
         add("max supply (units)", &|p| p.max_supply += 1);
-        add("initial reward (coins)", &|p| p.initial_reward_xepc += 1);
         add("initial reward (units)", &|p| p.initial_reward += 1);
         add("reduction numerator", &|p| p.reward_reduction_numerator += 1);
         add("reduction denominator", &|p| p.reward_reduction_denominator += 1);
@@ -108,7 +107,6 @@ fn genesis_params_list_has_no_rule_parameter() {
         ald_per_xepc: _,
         max_supply_xepc: _,
         max_supply: _,
-        initial_reward_xepc: _,
         initial_reward: _,
         reward_reduction_numerator: _,
         reward_reduction_denominator: _,
