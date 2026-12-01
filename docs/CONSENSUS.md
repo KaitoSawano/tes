@@ -23,7 +23,7 @@ A block is valid only if all of the following hold:
 ## Difficulty
 
 * Before the Xephash activation: legacy schedule, interval 69,120 blocks.
-* From the activation: the difficulty restarts at a fixed value, then every 4 blocks (60 seconds at 15 s) it is retargeted from the measured time of the window (median time past at both ends). The change is limited to 0.25x .. 4x per window and the target never exceeds the proof-of-work limit.
+* From the activation: the difficulty restarts at a fixed value, then every 2,400 blocks (10 hours at 15 s) it is retargeted from the measured time of the window (median time past at both ends). The change is limited to 0.25x .. 4x per window and the target never exceeds the proof-of-work limit.
 * `nbits` is recomputed from the chain, so it is correct after a restart or a reorg.
 
 ## Fees
@@ -44,7 +44,7 @@ See `XEPHASH.md`. The block id (`hash`) is the SHA3-256 hash of the full header;
 
 ## Activation (hard fork)
 
-State root, key registry, Xephash and the 60 second retarget activate at heights set in `src/consensus/rules.rs` (see `SPECIFICATION.md`, section 8). Blocks below the activation keep the old rules, so the existing chain stays valid. Every node must upgrade before the activation height.
+State root, key registry, Xephash and the 10 hour retarget activate at heights set in `src/consensus/rules.rs` (see `SPECIFICATION.md`, section 8). Blocks below the activation keep the old rules, so the existing chain stays valid. Every node must upgrade before the activation height.
 
 ## Genesis
 

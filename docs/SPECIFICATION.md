@@ -98,7 +98,7 @@ An address is derived from the SHA3-256 hash of the Ed25519 public key number 0 
 * **Before the Xephash activation height:** the block hash (SHA3-256 of the header) must be at most the target.
 * **From `XEPHASH_ACTIVATION_*`:** Xephash v1 (memory-hard, see `XEPHASH.md`). Mainnet cache 4 MiB, dataset 128 MiB, epoch 30,000 blocks.
 * **Difficulty before the activation:** the legacy schedule (interval 69,120 blocks).
-* **Difficulty from the activation:** it restarts at a fixed value and is retargeted every **60 seconds = 4 blocks**; the change is clamped to 0.25x .. 4x per window and never easier than the proof-of-work limit.
+* **Difficulty from the activation:** it restarts at a fixed value and is retargeted every **10 hours = 2,400 blocks**; the change is clamped to 0.25x .. 4x per window and never easier than the proof-of-work limit.
 * Compact `nbits` format; genesis `nbits` 0x1e0ffff0 (mainnet and testnet), 0x207fffff (regtest).
 
 ## 7. State root and public key registry
@@ -115,7 +115,7 @@ omit its public key when the sender's key is already registered.
 | Feature | Mainnet | Testnet | Regtest |
 |---|---|---|---|
 | State root + key registry | 50,000 | 1 | 1 |
-| Xephash + 60 second retarget | 60,000 | 100 | 100 |
+| Xephash + 10 hour retarget | 60,000 | 100 | 100 |
 
 The mainnet values are placeholders: set them above the current tip plus a safety
 margin before the release, and make every node upgrade before that height.
@@ -144,9 +144,9 @@ Genesis (message `XEPAY Genesis - 2026`; mined again for the Ed25519 hard fork, 
 
 | Network | Timestamp (UTC) | Hash |
 |---|---|---|
-| Mainnet | 2026-11-15 09:09:40 | `00000926d9821fe220eac468b45be0a748256fa918014fdaf3cb11eb5ba62b62` |
-| Testnet | 2026-11-15 09:12:12 | `000007a7c1d49518af320017088d3cb4bdc36dfbbec3d4e7070a428f4188ac14` |
-| Regtest | 2026-11-15 09:13:24 | `449c1c635ba67552e62623cb45e50df5af03279841edac6ce04824fbe0f60e3a` |
+| Mainnet | 2026-11-15 09:09:40 | `00000cc876071fad75096ba6cc67c458d52410f6614796ccf8cabcc14d6d5c78` |
+| Testnet | 2026-11-15 09:12:12 | `0000014fe73165e13c16dd20a417ab66cd7931590457e2602c751feb979d9c64` |
+| Regtest | 2026-11-15 09:13:24 | `353621fd55a3a8d29f62d003295b29b8b4718e3a32b0dc0cb213431168d84ec9` |
 
 The genesis block is immutable and depends on genesis parameters only (see
 `GENESIS_AND_RULES.md`). The node mines it at start and refuses to run if it does not

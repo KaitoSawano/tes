@@ -68,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "00000926d9821fe220eac468b45be0a748256fa918014fdaf3cb11eb5ba62b62";
+    "00000cc876071fad75096ba6cc67c458d52410f6614796ccf8cabcc14d6d5c78";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -78,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 84182;
+pub const EXPECTED_GENESIS_NONCE: u64 = 1814968;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -89,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "000007a7c1d49518af320017088d3cb4bdc36dfbbec3d4e7070a428f4188ac14";
+    "0000014fe73165e13c16dd20a417ab66cd7931590457e2602c751feb979d9c64";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -99,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 37536;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 191933;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -110,7 +110,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "449c1c635ba67552e62623cb45e50df5af03279841edac6ce04824fbe0f60e3a";
+    "353621fd55a3a8d29f62d003295b29b8b4718e3a32b0dc0cb213431168d84ec9";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -120,7 +120,7 @@ pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const REGTEST_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis nonce.
-pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 0;
+pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 2;
 
 // ----------------------------------------------------------------------
 // Genesis roots (the same on every network: they only depend on the genesis

@@ -187,13 +187,13 @@ pub const REWARD_REDUCTION_DENOMINATOR: u64 = 10;
 
 // NOTE: DIFFICULTY_ADJUST_INTERVAL must be declared before
 // POW_TARGET_TIMESPAN_SECS because the latter depends on the former.
-// The difficulty is adjusted every 60 seconds: 4 blocks at the 15 second target.
-pub const DIFFICULTY_ADJUST_INTERVAL: u64 = 4;
+// The difficulty is adjusted every 10 hours: 2,400 blocks at the 15 second target.
+pub const DIFFICULTY_ADJUST_INTERVAL: u64 = 2_400;
 pub const POW_TARGET_SPACING_SECS: u64 = 15;
 
-/// From the Xephash activation the difficulty is re-evaluated every 60 seconds.
-pub const RETARGET_TIMESPAN_SECS: u64 = 60;
-/// Blocks per retarget window at the 15 second target spacing (4 blocks).
+/// From the Xephash activation the difficulty is re-evaluated every 10 hours.
+pub const RETARGET_TIMESPAN_SECS: u64 = 10 * 3600;
+/// Blocks per retarget window at the 15 second target spacing (2,400 blocks).
 pub const RETARGET_INTERVAL_BLOCKS: u64 = RETARGET_TIMESPAN_SECS / POW_TARGET_SPACING_SECS;
 pub const POW_TARGET_TIMESPAN_SECS: u64 =
     DIFFICULTY_ADJUST_INTERVAL * POW_TARGET_SPACING_SECS;

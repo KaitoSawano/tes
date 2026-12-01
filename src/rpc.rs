@@ -618,13 +618,13 @@ impl RpcHandler {
             "era": c.current_era(),
             "subsidy_halving_interval": consensus::subsidy_halving_interval(),
             "blocks_until_halving": c.blocks_until_halving(),
-            // Interval that applies to the next block (4 blocks = 60 seconds).
+            // Interval that applies to the next block (2,400 blocks = 10 hours).
             "difficulty_adjust_interval": if crate::consensus::rules::xephash_active(c.height() + 1) {
                 crate::consensus::spec::RETARGET_INTERVAL_BLOCKS
             } else {
                 consensus::difficulty_adjust_interval()
             },
-            "retarget_timespan_secs": crate::consensus::spec::RETARGET_TIMESPAN_SECS,
+            "retarget_timespan_hours": crate::consensus::spec::RETARGET_TIMESPAN_SECS / 3600,
             "pow_algorithm": if crate::consensus::rules::xephash_active(c.height() + 1) {
                 "xephash"
             } else {

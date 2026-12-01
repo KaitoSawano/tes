@@ -105,7 +105,7 @@ POW_LIMIT = {
 HRP = {"main": "xepay", "test": "xtes", "regtest": "xreg"}
 MAGIC_HEX = {"main": "58455041", "test": "58544553", "regtest": "58524547"}
 PK_SIZE, SK_SIZE, SIG_SIZE, AUTH_SIZE = 32, 32, 64, 20
-SPACING_SECS, ADJUST_INTERVAL = 15, 4
+SPACING_SECS, ADJUST_INTERVAL = 15, 2_400
 
 def probe(net):
     """(txid, signing hash) of the fixed probe transaction (transaction::format_probe)."""

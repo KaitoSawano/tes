@@ -9,7 +9,7 @@ the `xepay` command line client (`xepay help`).
 
 - `getinfo`: general node information.
 - `getsupplyinfo`: maximum, circulating and remaining supply, percent mined, current era, estimated remaining blocks.
-- `getblockchaininfo`: chain state, active proof-of-work algorithm, retarget interval (4 blocks = 60 seconds), activation heights and checkpoint count.
+- `getblockchaininfo`: chain state, active proof-of-work algorithm, retarget interval (2,400 blocks = 10 hours), activation heights and checkpoint count.
 - `getblockcount`, `getbestblockhash`, `getdifficulty`, `getchaintips`.
 - `getblockhash <height>`, `getblock <hash>`, `getblockheader <hash>`.
 - `getgenesishash`, `getgenesis`.

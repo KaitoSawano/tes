@@ -46,7 +46,7 @@ fn adjust_difficulty_increases_target_when_blocks_are_slow() {
 }
 
 // ---------------------------------------------------------------------
-// Real difficulty tests (retarget math, 60 second schedule, checkpoints).
+// Real difficulty tests (retarget math, 10 hour schedule, checkpoints).
 // ---------------------------------------------------------------------
 
 use xepay::blockchain::checkpoint::{self, Checkpoint}; // checkpoint helpers
@@ -63,15 +63,15 @@ fn target_ratio(old_nbits: u32, new_nbits: u32) -> f64 {
     to_f64(new_nbits) / to_f64(old_nbits)
 }
 
-const EXPECTED: u64 = 60; // 60 seconds
+const EXPECTED: u64 = 36_000; // 10 hours in seconds
 const START: u32 = 0x1d00ffff; // an nbits value far below the limit (room to ease)
 
 #[test]
-fn retarget_interval_is_sixty_seconds() {
-    assert_eq!(spec::RETARGET_TIMESPAN_SECS, 60);
-    assert_eq!(spec::RETARGET_INTERVAL_BLOCKS, 4);
-    assert_eq!(spec::DIFFICULTY_ADJUST_INTERVAL, 4);
-    assert_eq!(spec::POW_TARGET_TIMESPAN_SECS, 60);
+fn retarget_interval_is_ten_hours() {
+    assert_eq!(spec::RETARGET_TIMESPAN_SECS, 10 * 3600);
+    assert_eq!(spec::RETARGET_INTERVAL_BLOCKS, 2_400);
+    assert_eq!(spec::DIFFICULTY_ADJUST_INTERVAL, 2_400);
+    assert_eq!(spec::POW_TARGET_TIMESPAN_SECS, 10 * 3600);
     assert_eq!(
         spec::RETARGET_INTERVAL_BLOCKS * spec::POW_TARGET_SPACING_SECS,
         spec::RETARGET_TIMESPAN_SECS
@@ -157,7 +157,7 @@ fn synthetic_chain(spacing_before_ms: u128, spacing_after_ms: u128, tip: u64) ->
 
 #[test]
 #[serial]
-fn chain_retargets_after_sixty_seconds_of_fast_blocks() {
+fn chain_retargets_after_ten_hours_of_fast_blocks() {
     if spec::current_network() == spec::Network::Regtest {
         return; // regtest never retargets
     }
@@ -173,7 +173,7 @@ fn chain_retargets_after_sixty_seconds_of_fast_blocks() {
         chain.adjust_difficulty();
         assert_eq!(chain.nbits, start);
 
-        // Connect the block that completes the 60 second window (blocks twice
+        // Connect the block that completes the 10 hour window (blocks twice
         // as fast as intended) => the target must halve.
         let mut last = chain.chain[0].clone();
         last.index = act + i;

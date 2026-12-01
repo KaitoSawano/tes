@@ -1297,14 +1297,14 @@ impl Blockchain {
     ///
     /// * Before the Xephash activation: legacy schedule (long interval).
     /// * From the activation: the difficulty restarts at
-    ///   `rules::xephash_start_nbits()` and is retargeted every 60 seconds
+    ///   `rules::xephash_start_nbits()` and is retargeted every 10 hours
     ///   (`RETARGET_INTERVAL_BLOCKS` blocks, counted from the activation).
     ///
     /// Every block carries the difficulty it was mined with, so the difficulty
     /// of the next block follows from the tip alone: unchanged, restarted at
     /// the Xephash activation, or retargeted from the last window. This is
     /// O(1) per block. (Walking all windows from genesis would cost one
-    /// retarget per 4 blocks of history on every connected block.)
+    /// retarget per 2,400 blocks of history on every connected block.)
     pub fn adjust_difficulty(&mut self) {
         let net = spec::current_network();
         let genesis_nbits = net.genesis_nbits();
@@ -1324,7 +1324,7 @@ impl Blockchain {
         } else if !rules::retarget_after(tip) {
             tip_nbits
         } else if tip >= activation {
-            // Xephash schedule: one retarget every 60 seconds.
+            // Xephash schedule: one retarget every 10 hours.
             self.retarget_window(
                 tip,
                 spec::RETARGET_INTERVAL_BLOCKS,
@@ -1332,7 +1332,7 @@ impl Blockchain {
                 tip_nbits,
             )
         } else {
-            // Legacy schedule (before the Xephash activation), also every 60 seconds.
+            // Legacy schedule (before the Xephash activation), also every 10 hours.
             self.retarget_window(
                 tip,
                 spec::DIFFICULTY_ADJUST_INTERVAL,
