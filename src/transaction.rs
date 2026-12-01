@@ -37,6 +37,37 @@ pub struct Transaction {
     pub output_script: String,
 }
 
+/// How the transaction public key is encoded where it is hashed. FATAL
+/// (genesis) parameter: it is part of the genesis commitment, together with
+/// the probe digests below, so changing the way the key enters the txid or the
+/// signing hash changes the genesis hash.
+///
+/// * txid: the key enters as RAW bytes (no hex, no length prefix), right
+///   before the signature.
+/// * signing hash: the key enters as LOWERCASE HEX, right after the algorithm id.
+pub const TX_PUBKEY_FORMAT: &str = "txid=raw-bytes;signing=lowercase-hex";
+
+/// Digests of a fixed probe transaction under the CURRENT encoding rules:
+/// `(txid, signing_hash)` for `network`. The genesis transactions carry no
+/// public key, so their txids alone could never notice a change of the key
+/// encoding; this probe makes the encoding part of the genesis commitment.
+pub fn format_probe(network: spec::Network) -> (String, String) {
+    let probe = Transaction {
+        txid: String::new(),
+        from: "probe-from".into(),
+        to: "probe-to".into(),
+        amount: 1,
+        fee: 2,
+        nonce: 3,
+        note: "probe-note".into(),
+        public_key: vec![0x11; crate::ed25519::PUBLIC_KEY_SIZE],
+        signature: vec![0x22; crate::ed25519::SIGNATURE_SIZE],
+        next_auth_hash: vec![0x33; crate::ed25519::AUTH_HASH_SIZE],
+        output_script: String::new(),
+    };
+    (probe.compute_txid(), probe.signing_hash_for(network))
+}
+
 impl Transaction {
     pub fn new(from: &str, to: &str, amount: u64, fee: u64, nonce: u64) -> Self {
         Self::new_with_note(from, to, amount, fee, nonce, String::new())
@@ -81,10 +112,10 @@ impl Transaction {
         if message.is_empty() {
             return Err("message must not be empty".into());
         }
-        if message.len() > rules::MAX_MESSAGE_LEN {
+        if message.len() > rules::max_message_len_latest() {
             return Err(format!(
                 "message exceeds {} bytes",
-                rules::MAX_MESSAGE_LEN
+                rules::max_message_len_latest()
             ));
         }
 
@@ -98,7 +129,7 @@ impl Transaction {
         Ok(Self::new_with_note(
             sender,
             sender,
-            rules::MIN_MESSAGE_AMOUNT,
+            rules::min_message_amount_latest(),
             fee,
             nonce,
             note,
@@ -180,14 +211,23 @@ impl Transaction {
     }
 
     /// The digest that is signed. It is domain separated ("XEPAY_TX_V1"), binds
-    /// the chain (replay protection), the algorithm id and the hash of the next
+    /// the chain (replay protection), the algorithm id, the public key that
+    /// signs (lowercase hex, see `TX_PUBKEY_FORMAT`) and the hash of the next
     /// key. The free-form note is last so the fixed fields cannot be shifted.
     pub fn signing_hash(&self) -> String {
-        let chain_id = spec::current_network().magic_hex();
+        self.signing_hash_for(spec::current_network())
+    }
+
+    /// Same as `signing_hash` for an explicit network (the chain id is the
+    /// magic of `network`). The genesis commitment needs this form because it
+    /// must not depend on the network the process happens to run on.
+    pub fn signing_hash_for(&self, network: spec::Network) -> String {
+        let chain_id = network.magic_hex();
         let payload = format!(
-            "XEPAY_TX_V1|{}|{:02x}|{}|{}|{}|{}|{}|{}|{}",
+            "XEPAY_TX_V1|{}|{:02x}|{}|{}|{}|{}|{}|{}|{}|{}",
             chain_id,
             crate::ed25519::ALGO_ED25519,
+            hex::encode(&self.public_key),
             self.from,
             self.to,
             self.amount,

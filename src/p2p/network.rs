@@ -1820,7 +1820,12 @@ fn build_headers_response(chain: &Blockchain, loc: &BlockLocator) -> Vec<Block> 
     let mut out: Vec<Block> = Vec::new();
     let mut approx_bytes = 0usize;
     for b in chain.chain[start as usize..end as usize].iter() {
-        let approx = b.miner_pubkey.len() + b.miner_signature.len() + b.state_root.len() + 1024;
+        let approx = b.miner_pubkey.len()
+            + b.miner_signature.len()
+            + b.state_root.len()
+            + b.transaction_root.len()
+            + b.receipt_root.len()
+            + 1024;
         if !out.is_empty() && approx_bytes + approx > MAX_HEADERS_RESPONSE_BYTES {
             break;
         }

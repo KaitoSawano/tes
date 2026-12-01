@@ -16,6 +16,12 @@ are invalid on the new one, so this is a **hard fork and a new network**.
 | P2P protocol version | 1 | 2 (version 1 peers are refused in the handshake) |
 | Transaction signing digest | old format | `XEPAY_TX_V1 ...` with the new magic as chain id |
 
+> Note: the genesis was mined once more when the genesis parameters were separated from the rule
+> parameters (genesis commitment v2: header roots, signature sizes, key encoding, proof-of-work limit,
+> Bech32 prefix, block time and difficulty interval added; the reward era length and era count removed).
+> The hashes in the table above are the ones of the first Ed25519 genesis; the current ones are in
+> `docs/SPECIFICATION.md` and `src/consensus/genesis.rs`. See `docs/GENESIS_AND_RULES.md`.
+
 An old node and a new node therefore cannot talk to each other (different
 magic), and a new node refuses to start on an old data directory because the
 stored genesis block does not match (`storage::load_chain`).

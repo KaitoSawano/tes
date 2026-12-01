@@ -3,6 +3,14 @@
 // file LICENSE or https://www.apache.org/licenses/LICENSE-2.0.
 
 //! Consensus validation rule constants for XEPAY.
+//!
+//! Everything in this module is a RULE parameter. Rule parameters never
+//! influence the genesis hash (see `consensus::genesis` for the parameters
+//! that do): they change through activation heights (`RuleEra`) only.
+//! The rule parameters are: `MAX_TX_PER_BLOCK`, `COINBASE_MATURITY`,
+//! `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`, `MAX_INPUTS_PER_TX`,
+//! `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`,
+//! the soft fork deployments, `SUBSIDY_HALVING_INTERVAL` and `MAX_ERAS`.
 
 // The number of blocks a coinbase reward must mature before it can be spent.
 pub const COINBASE_MATURITY: u64 = 100;
@@ -20,7 +28,9 @@ pub const MAX_OUTPUTS_PER_TX: usize = 1_000;
 // Increased from 256 to 4096 to accommodate smart contract call data.
 pub const MAX_NOTE_LEN: usize = 4096;
 
-// The zero hash used as the `previous_hash` of the genesis block.
+// The zero hash used as the `previous_hash` of the genesis block. (The genesis
+// block itself uses the frozen literal `genesis::GENESIS_PREVIOUS_HASH`, so a
+// change of this rule value can never touch it.)
 pub const ZERO_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 // The block version supported by the current consensus rules.
@@ -74,6 +84,23 @@ pub struct RuleSet {
     pub max_note_len: usize,
     /// Version of newly created blocks.
     pub block_version: u32,
+    /// Maximum length of the body of an on-chain message, in bytes.
+    pub max_message_len: usize,
+    /// Exact amount of a message transaction (a self-send), in Aldian.
+    pub min_message_amount: u64,
+    /// Maximum number of inputs per transaction (unused in the account model).
+    pub max_inputs_per_tx: usize,
+    /// Maximum number of outputs per transaction (unused in the account model).
+    pub max_outputs_per_tx: usize,
+    /// Blocks in one soft fork signalling window.
+    pub miner_confirmation_window: u64,
+    /// Blocks per reward era. Era = height / interval. A schedule that changes
+    /// this value moves the era counter, so it may only be used for changes
+    /// that keep the reward from growing; `MAX_SUPPLY` (a genesis parameter)
+    /// stays the hard cap either way.
+    pub subsidy_halving_interval: u64,
+    /// Number of eras after which the reward is zero.
+    pub max_eras: u32,
 }
 
 /// The base rules, valid from block 1 until the first era.
@@ -82,6 +109,13 @@ pub const BASE_RULES: RuleSet = RuleSet {
     coinbase_maturity: COINBASE_MATURITY,
     max_note_len: MAX_NOTE_LEN,
     block_version: BLOCK_VERSION,
+    max_message_len: MAX_MESSAGE_LEN,
+    min_message_amount: MIN_MESSAGE_AMOUNT,
+    max_inputs_per_tx: MAX_INPUTS_PER_TX,
+    max_outputs_per_tx: MAX_OUTPUTS_PER_TX,
+    miner_confirmation_window: crate::consensus::spec::MINER_CONFIRMATION_WINDOW,
+    subsidy_halving_interval: crate::consensus::spec::SUBSIDY_HALVING_INTERVAL,
+    max_eras: crate::consensus::spec::MAX_ERAS,
 };
 
 /// A rule change that takes effect at `activation_height`.
@@ -100,14 +134,19 @@ pub const TEST_RULE_SCHEDULE: &[RuleEra] = &[];
 /// Regtest schedule.
 pub const REGTEST_RULE_SCHEDULE: &[RuleEra] = &[];
 
-/// Schedule of the running network.
-pub fn rule_schedule() -> &'static [RuleEra] {
-    use crate::consensus::spec::{self, Network};
-    match spec::current_network() {
+/// Schedule of `network`.
+pub fn rule_schedule_for(network: crate::consensus::spec::Network) -> &'static [RuleEra] {
+    use crate::consensus::spec::Network;
+    match network {
         Network::Main => MAIN_RULE_SCHEDULE,
         Network::Test => TEST_RULE_SCHEDULE,
         Network::Regtest => REGTEST_RULE_SCHEDULE,
     }
+}
+
+/// Schedule of the running network.
+pub fn rule_schedule() -> &'static [RuleEra] {
+    rule_schedule_for(crate::consensus::spec::current_network())
 }
 
 /// Rule set that applies at `height` according to `schedule`.
@@ -153,6 +192,51 @@ pub fn max_note_len_latest() -> usize {
     rules_latest().max_note_len
 }
 
+/// Maximum message body length at `height`.
+pub fn max_message_len_at(height: u64) -> usize {
+    rules_at(height).max_message_len
+}
+
+/// Maximum message body length of the newest rules.
+pub fn max_message_len_latest() -> usize {
+    rules_latest().max_message_len
+}
+
+/// Exact message transaction amount at `height`.
+pub fn min_message_amount_at(height: u64) -> u64 {
+    rules_at(height).min_message_amount
+}
+
+/// Exact message transaction amount of the newest rules.
+pub fn min_message_amount_latest() -> u64 {
+    rules_latest().min_message_amount
+}
+
+/// Maximum inputs per transaction at `height`.
+pub fn max_inputs_per_tx_at(height: u64) -> usize {
+    rules_at(height).max_inputs_per_tx
+}
+
+/// Maximum outputs per transaction at `height`.
+pub fn max_outputs_per_tx_at(height: u64) -> usize {
+    rules_at(height).max_outputs_per_tx
+}
+
+/// Soft fork signalling window at `height`.
+pub fn miner_confirmation_window_at(height: u64) -> u64 {
+    rules_at(height).miner_confirmation_window
+}
+
+/// Blocks per reward era at `height`.
+pub fn subsidy_halving_interval_at(height: u64) -> u64 {
+    rules_at(height).subsidy_halving_interval
+}
+
+/// Number of reward eras at `height`.
+pub fn max_eras_at(height: u64) -> u32 {
+    rules_at(height).max_eras
+}
+
 /// Version a block at `height` must carry. The genesis block has its own frozen
 /// version (`genesis::GENESIS_BLOCK_VERSION`).
 pub fn block_version_at(height: u64) -> u32 {
@@ -180,7 +264,16 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             }
         }
         let r = era.rules;
-        if r.max_tx_per_block == 0 || r.max_note_len == 0 || r.block_version == 0 {
+        // A zero era length would divide by zero in the reward formula.
+        if r.max_tx_per_block == 0
+            || r.max_note_len == 0
+            || r.block_version == 0
+            || r.max_message_len == 0
+            || r.min_message_amount == 0
+            || r.miner_confirmation_window == 0
+            || r.subsidy_halving_interval == 0
+            || r.max_eras == 0
+        {
             return Err(format!("rule era at {} has an unusable value", era.activation_height));
         }
         previous = Some(era.activation_height);
@@ -195,33 +288,35 @@ pub fn validate_schedule() -> Result<(), String> {
     validate_schedule_in(REGTEST_RULE_SCHEDULE)
 }
 
-/// Text form of the base rules and the schedule of `network` (informational
-/// fingerprint only; it never enters the genesis block).
-pub fn schedule_fingerprint_for(network: crate::consensus::spec::Network) -> String {
-    use crate::consensus::spec::Network;
-    let schedule = match network {
-        Network::Main => MAIN_RULE_SCHEDULE,
-        Network::Test => TEST_RULE_SCHEDULE,
-        Network::Regtest => REGTEST_RULE_SCHEDULE,
+/// Text form of the base rules and of `schedule` (informational fingerprint
+/// only; it never enters the genesis block).
+pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
+    let text = |r: &RuleSet| {
+        format!(
+            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            r.max_tx_per_block,
+            r.coinbase_maturity,
+            r.max_note_len,
+            r.block_version,
+            r.max_message_len,
+            r.min_message_amount,
+            r.max_inputs_per_tx,
+            r.max_outputs_per_tx,
+            r.miner_confirmation_window,
+            r.subsidy_halving_interval,
+            r.max_eras
+        )
     };
-    let mut parts: Vec<String> = vec![format!(
-        "base:{}:{}:{}:{}",
-        BASE_RULES.max_tx_per_block,
-        BASE_RULES.coinbase_maturity,
-        BASE_RULES.max_note_len,
-        BASE_RULES.block_version
-    )];
+    let mut parts: Vec<String> = vec![format!("base:{}", text(&BASE_RULES))];
     for era in schedule {
-        parts.push(format!(
-            "{}:{}:{}:{}:{}",
-            era.activation_height,
-            era.rules.max_tx_per_block,
-            era.rules.coinbase_maturity,
-            era.rules.max_note_len,
-            era.rules.block_version
-        ));
+        parts.push(format!("{}:{}", era.activation_height, text(&era.rules)));
     }
     parts.join(",")
+}
+
+/// Text form of the base rules and the schedule of `network`.
+pub fn schedule_fingerprint_for(network: crate::consensus::spec::Network) -> String {
+    schedule_fingerprint_in(rule_schedule_for(network))
 }
 
 // ----------------------------------------------------------------------
@@ -252,6 +347,13 @@ pub fn state_root_activation_height() -> u64 {
 /// True when a block at `height` must carry a valid `state_root`.
 pub fn state_root_active(height: u64) -> bool {
     height >= state_root_activation_height()
+}
+
+/// True when the header of a block at `height` also carries (and hashes) the
+/// transaction root and the receipt root. The genesis block always carries all
+/// three roots; other blocks from the state root activation height on.
+pub fn header_roots_active(height: u64) -> bool {
+    height == 0 || state_root_active(height)
 }
 
 /// Always false: with Ed25519 auto key-rotation every transaction carries its

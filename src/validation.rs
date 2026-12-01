@@ -77,7 +77,7 @@ pub fn rule_self_send(tx: &Transaction) -> Result<(), ValidationError> {
     if tx.from == tx.to {
         // Allow self-send only if it is a message transaction with a
         // minimal amount.
-        if tx.is_message_tx() && tx.amount == rules::MIN_MESSAGE_AMOUNT {
+        if tx.is_message_tx() && tx.amount == rules::min_message_amount_latest() {
             return Ok(());
         }
         return Err(ValidationError::new(
@@ -102,12 +102,12 @@ pub fn rule_message_format(tx: &Transaction) -> Result<(), ValidationError> {
     }
 
     // Amount must be exactly MIN_MESSAGE_AMOUNT.
-    if tx.amount != rules::MIN_MESSAGE_AMOUNT {
+    if tx.amount != rules::min_message_amount_latest() {
         return Err(ValidationError::new(
             "E054",
             format!(
                 "message transaction amount must be exactly {} ALD",
-                rules::MIN_MESSAGE_AMOUNT
+                rules::min_message_amount_latest()
             ),
         ));
     }
@@ -121,10 +121,10 @@ pub fn rule_message_format(tx: &Transaction) -> Result<(), ValidationError> {
     }
 
     let msg = tx.extract_message().unwrap();
-    if msg.len() > rules::MAX_MESSAGE_LEN {
+    if msg.len() > rules::max_message_len_latest() {
         return Err(ValidationError::new(
             "E054",
-            format!("message exceeds {} bytes", rules::MAX_MESSAGE_LEN),
+            format!("message exceeds {} bytes", rules::max_message_len_latest()),
         ));
     }
 
@@ -639,7 +639,19 @@ pub fn rule_block_pow(block: &Block) -> Result<(), ValidationError> {
 }
 
 pub fn rule_block_checkpoint(block: &Block) -> Result<(), ValidationError> {
-    if !crate::blockchain::checkpoint::verify(block.index, &block.hash) {
+    rule_block_checkpoint_in(crate::blockchain::checkpoint::list(), block)
+}
+
+/// Checkpoint rule against an explicit table. A block whose hash differs from
+/// the checkpoint at its height (for example because the genesis changed, so
+/// every hash changed and the old table points to hashes that do not exist) is
+/// REJECTED with an error. Nothing here can panic: a height without a
+/// checkpoint, an empty table and an empty hash are plain answers.
+pub fn rule_block_checkpoint_in(
+    table: &[crate::blockchain::checkpoint::Checkpoint],
+    block: &Block,
+) -> Result<(), ValidationError> {
+    if !crate::blockchain::checkpoint::verify_in(table, block.index, &block.hash) {
         return Err(ValidationError::new(
             "E038",
             format!("block {} violates a checkpoint", block.index),
@@ -690,22 +702,82 @@ pub fn rule_genesis_fingerprint_for(block: &Block, network: Network) -> Result<(
             ),
         ));
     }
+    // The genesis header must also carry the exact state root, transaction root
+    // and receipt root of the genesis parameters (they are part of its hash).
+    let roots = crate::consensus::genesis::GenesisParams::for_network(network).roots();
+    let checks: [(&str, &str, &str); 3] = [
+        ("state root", block.state_root.as_str(), roots.state_root.as_str()),
+        ("transaction root", block.transaction_root.as_str(), roots.transaction_root.as_str()),
+        ("receipt root", block.receipt_root.as_str(), roots.receipt_root.as_str()),
+    ];
+    for (name, got, expected) in checks {
+        if got != expected {
+            return Err(ValidationError::new(
+                "E042",
+                format!("genesis {} does not match: got {}, expected {}", name, got, expected),
+            ));
+        }
+    }
     Ok(())
 }
 
 /// The state root must be absent before the activation height (it is not
 /// hashed there, so it would be malleable) and a 32-byte hex string after.
 pub fn rule_block_state_root_format(block: &Block) -> Result<(), ValidationError> {
+    // The genesis roots are checked against the genesis parameters by
+    // `rule_genesis_fingerprint_for`.
+    if block.index == 0 {
+        return Ok(());
+    }
+    let is_hash = |v: &str| {
+        v.len() == 64 && v.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+    };
     if rules::state_root_active(block.index) {
-        let ok = block.state_root.len() == 64
-            && block.state_root.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
-        if !ok {
+        if !is_hash(&block.state_root) {
             return Err(ValidationError::new("E060", "state root missing or malformed"));
         }
-    } else if !block.state_root.is_empty() {
+        if !is_hash(&block.transaction_root) || !is_hash(&block.receipt_root) {
+            return Err(ValidationError::new(
+                "E060",
+                "transaction root or receipt root missing or malformed",
+            ));
+        }
+    } else if !block.state_root.is_empty()
+        || !block.transaction_root.is_empty()
+        || !block.receipt_root.is_empty()
+    {
         return Err(ValidationError::new(
             "E061",
             "state root not allowed before activation height",
+        ));
+    }
+    Ok(())
+}
+
+/// From the activation height the transaction root and the receipt root of a
+/// block must match its transactions. Needs the block body.
+pub fn rule_block_roots(block: &Block) -> Result<(), ValidationError> {
+    if block.index == 0 || !rules::state_root_active(block.index) {
+        return Ok(());
+    }
+    let expected_tx = Block::compute_transaction_root(&block.transactions);
+    if block.transaction_root != expected_tx {
+        return Err(ValidationError::new(
+            "E065",
+            format!(
+                "transaction root of block {} does not match: got {}, expected {}",
+                block.index, block.transaction_root, expected_tx
+            ),
+        ));
+    }
+    let expected_receipt = Block::compute_receipt_root(&block.transactions);
+    if block.receipt_root != expected_receipt {
+        return Err(ValidationError::new(
+            "E066",
+            format!(
+                "receipt root of block {} does not match: got {}, expected {}",
+                block.index, block.receipt_root, expected_receipt
+            ),
         ));
     }
     Ok(())
@@ -1061,6 +1133,7 @@ pub fn validate_block(
     rule_block_previous_hash(prev, block)?;
     rule_block_state_root_format(block)?;
     rule_block_merkle_root(block)?;
+    rule_block_roots(block)?;
     rule_block_subsidy(block)?;
     rule_block_total_fees(block)?;
     rule_block_reward(block)?;
@@ -1179,6 +1252,7 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
                 return Err(ValidationError::new("E043",
                     format!("merkle root of block {} does not match: got {}, expected {}", cur_index, cur.merkle_root, expected_merkle)));
             }
+            rule_block_roots(cur)?;
             if !pow::block_meets_pow(cur) {
                 return Err(ValidationError::new("E037",
                     format!("hash of block {} does not meet the target nbits {:#010x}", cur_index, cur.nbits)));

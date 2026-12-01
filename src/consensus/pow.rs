@@ -22,10 +22,17 @@ pub fn genesis_nbits() -> u32 {
     crate::consensus::spec::current_network().genesis_nbits()
 }
 
-pub fn pow_limit() -> &'static str {
-    match crate::consensus::spec::current_network() {
+/// The proof-of-work limit of `network`. FATAL (genesis) parameter: it is part
+/// of the genesis commitment.
+pub fn pow_limit_for(network: crate::consensus::spec::Network) -> &'static str {
+    match network {
         crate::consensus::spec::Network::Main => POW_LIMIT_MAIN,
         crate::consensus::spec::Network::Test => POW_LIMIT_MAIN,
         crate::consensus::spec::Network::Regtest => POW_LIMIT_REGTEST,
     }
+}
+
+/// The proof-of-work limit of the running network.
+pub fn pow_limit() -> &'static str {
+    pow_limit_for(crate::consensus::spec::current_network())
 }

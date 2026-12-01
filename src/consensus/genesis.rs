@@ -6,13 +6,26 @@
 //!
 //! Each network has its own genesis block, and every genesis block is
 //! immutable. This module is the ONLY place that defines it, and it depends
-//! on genesis parameters only: timestamp, nbits, message, secret, output
-//! script, network name, hash and signature algorithms and the supply
-//! economics. Rule parameters (block size, maturity, note length, block
-//! version, difficulty schedule, ...) never influence the genesis hash;
+//! on FATAL parameters only: parameters whose change would split the chain for
+//! ever, make the supply inconsistent or make signatures invalid.
+//!
+//! FATAL parameters (they all enter the genesis hash):
+//! genesis timestamp, nbits and nonce; merkle root, state root, transaction
+//! root and receipt root; message, secret and output script; network name;
+//! hash algorithm; signature algorithm and the public key, secret key and
+//! signature sizes; the encoding of the transaction public key (txid and
+//! signing hash); supply economics (max supply, initial reward, reward
+//! reduction, decimals, units per coin); block time and difficulty adjust
+//! interval; proof-of-work limit; Bech32 prefix.
+//!
+//! Rule parameters (block size, maturity, note and message length, block
+//! version, input and output counts, confirmation window, reward era length and
+//! era count, ...) never influence the genesis hash;
 //! they are changed later through activation heights (see `rules.rs`).
 
+use crate::block::Block; // Roots of the genesis transactions are computed by the block code.
 use crate::consensus::spec::{self, Network}; // Network selector and parameters.
+use crate::transaction::Transaction; // Genesis transactions and the key encoding probe.
 
 // ----------------------------------------------------------------------
 // Shared genesis messages (same on all networks)
@@ -55,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "0000078c687740a60c7e9e44a1ad5d569c02fb5f302c56de32a45a8dc2c70f85";
+    "0000094591f97b19c0950512669d22473d68164aa79bcdd94482e22bdaad8b00";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -65,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 740102;
+pub const EXPECTED_GENESIS_NONCE: u64 = 489381;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -76,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "000009e985be570eaa26846d2a8ce19ce4b01785f507023755a28d99b9460216";
+    "0000032840d9227a990e6711c48ae5da44c2025b7047359fbdfcf45690689d27";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -86,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 160200;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 430891;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -97,7 +110,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "30059a35fa918522f8c69ae3870740828c98bf3ee1d59f0db38864f0517676f9";
+    "453be7efa6ea596afc76a806e92bdbcf058b0efa2d59eec8713c83460a33202a";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -107,7 +120,22 @@ pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const REGTEST_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis nonce.
-pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 2;
+pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 1;
+
+// ----------------------------------------------------------------------
+// Genesis roots (the same on every network: they only depend on the genesis
+// message, secret and initial reward)
+// ----------------------------------------------------------------------
+
+// The expected genesis transaction root (Merkle root over the domain separated txids).
+pub const EXPECTED_GENESIS_TRANSACTION_ROOT: &str = "504ceba76c11ae1ad937ff3552a1cd559466477f3f93441e341d77420da6f07a";
+
+// The expected genesis receipt root (Merkle root over the genesis receipts).
+pub const EXPECTED_GENESIS_RECEIPT_ROOT: &str = "b2cf445dc64d7f364e98fac89e25fedc49776cf462d5f5e32affe11e37fa0d7e";
+
+// The expected genesis state root (commitment to the genesis state: the single
+// GENESIS account that holds the initial reward).
+pub const EXPECTED_GENESIS_STATE_ROOT: &str = "285a8295c7938277e86c8d40ee81d9f7298a520cd2c7367414757e53b4f721ec";
 
 // ----------------------------------------------------------------------
 // Network-aware accessors
@@ -169,6 +197,21 @@ pub fn expected_genesis_nonce_for(network: Network) -> u64 {
     }
 }
 
+// Returns the expected genesis transaction root for the given network.
+pub fn expected_genesis_transaction_root_for(_network: Network) -> &'static str {
+    EXPECTED_GENESIS_TRANSACTION_ROOT
+}
+
+// Returns the expected genesis receipt root for the given network.
+pub fn expected_genesis_receipt_root_for(_network: Network) -> &'static str {
+    EXPECTED_GENESIS_RECEIPT_ROOT
+}
+
+// Returns the expected genesis state root for the given network.
+pub fn expected_genesis_state_root_for(_network: Network) -> &'static str {
+    EXPECTED_GENESIS_STATE_ROOT
+}
+
 // ----------------------------------------------------------------------
 // Immutable genesis definition (genesis parameters only)
 // ----------------------------------------------------------------------
@@ -189,8 +232,11 @@ pub const GENESIS_MINED_FOR: &str = "GENESIS";
 /// Fixed padding used in the genesis `blockchain_size` field.
 pub const GENESIS_SIZE_PADDING: u64 = 256;
 
-/// Version tag of the genesis commitment format.
-pub const GENESIS_COMMITMENT_TAG: &str = "xepay-genesis-v1";
+/// Version tag of the genesis commitment format (v2: signature sizes, key
+/// encoding, proof-of-work limit, Bech32 prefix, block time, difficulty interval
+/// and the four header roots were added; the reward era length and era count
+/// were removed because they are rule parameters).
+pub const GENESIS_COMMITMENT_TAG: &str = "xepay-genesis-v2";
 
 /// Human readable genesis time (UTC, `YYYY-MM-DD HH:MM:SS`) of each network.
 /// Stored as constants so that a change of a date formatting helper can never
@@ -213,6 +259,32 @@ pub fn genesis_chainwork_for(network: Network) -> u128 {
     }
 }
 
+/// The genesis transactions: the coinbase that carries the message and the
+/// secret transaction. The only place that builds them.
+pub fn genesis_transactions(message: &str, secret: &str) -> Vec<Transaction> {
+    vec![
+        Transaction::coinbase(message.to_string()),
+        Transaction::secret(secret.to_string()),
+    ]
+}
+
+/// State root of the genesis block: a commitment to the genesis state, which is
+/// the single `GENESIS` account (nonce 0) holding the initial reward.
+pub fn genesis_state_root_for_reward(initial_reward: u64) -> String {
+    xepay_crypto::sha3_256_hex(
+        format!("{}|state|GENESIS|{}|0", GENESIS_COMMITMENT_TAG, initial_reward).as_bytes(),
+    )
+}
+
+/// The four roots of a genesis header, derived from the genesis parameters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GenesisRoots {
+    pub merkle_root: String,
+    pub transaction_root: String,
+    pub receipt_root: String,
+    pub state_root: String,
+}
+
 /// Every parameter that defines a genesis block. Nothing else may influence
 /// the genesis hash, and nothing in this list may be changed after launch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -220,16 +292,35 @@ pub struct GenesisParams {
     pub network_name: String,
     pub hash_algo: String,
     pub signature_algo: String,
+    /// Ed25519 public key size in bytes.
+    pub public_key_size: usize,
+    /// Ed25519 secret key size in bytes.
+    pub secret_key_size: usize,
+    /// Ed25519 signature size in bytes.
+    pub signature_size: usize,
+    /// How the transaction public key is encoded (see `transaction::TX_PUBKEY_FORMAT`).
+    pub tx_pubkey_format: String,
+    /// Txid of the fixed probe transaction (covers how the public key enters the txid).
+    pub tx_txid_probe: String,
+    /// Signing hash of the fixed probe transaction (covers how the public key
+    /// enters the signing hash).
+    pub tx_signing_probe: String,
     pub decimals: u32,
     pub ald_per_xepc: u64,
     pub max_supply_xepc: u64,
     pub max_supply: u64,
     pub initial_reward_xepc: u64,
     pub initial_reward: u64,
-    pub subsidy_halving_interval: u64,
     pub reward_reduction_numerator: u64,
     pub reward_reduction_denominator: u64,
-    pub max_eras: u32,
+    /// Block time in seconds (15).
+    pub pow_target_spacing_secs: u64,
+    /// Blocks per difficulty adjustment.
+    pub difficulty_adjust_interval: u64,
+    /// Proof-of-work limit (the easiest allowed target) of the network.
+    pub pow_limit: String,
+    /// Bech32 human readable prefix of the network.
+    pub bech32_hrp: String,
     pub message: String,
     pub secret: String,
     pub timestamp: u128,
@@ -243,20 +334,29 @@ pub struct GenesisParams {
 impl GenesisParams {
     /// The genesis parameters of `network`.
     pub fn for_network(network: Network) -> GenesisParams {
+        let (tx_txid_probe, tx_signing_probe) = crate::transaction::format_probe(network);
         GenesisParams {
             network_name: network.name().to_string(),
             hash_algo: spec::HASH_ALGO.to_string(),
             signature_algo: spec::SIGNATURE_ALGO.to_string(),
+            public_key_size: crate::ed25519::PUBLIC_KEY_SIZE,
+            secret_key_size: crate::ed25519::SECRET_KEY_SIZE,
+            signature_size: crate::ed25519::SIGNATURE_SIZE,
+            tx_pubkey_format: crate::transaction::TX_PUBKEY_FORMAT.to_string(),
+            tx_txid_probe,
+            tx_signing_probe,
             decimals: spec::DECIMALS,
             ald_per_xepc: spec::ALD_PER_XEPC,
             max_supply_xepc: spec::MAX_SUPPLY_XEPC,
             max_supply: spec::MAX_SUPPLY,
             initial_reward_xepc: spec::INITIAL_REWARD_XEPC,
             initial_reward: spec::INITIAL_REWARD,
-            subsidy_halving_interval: spec::SUBSIDY_HALVING_INTERVAL,
             reward_reduction_numerator: spec::REWARD_REDUCTION_NUMERATOR,
             reward_reduction_denominator: spec::REWARD_REDUCTION_DENOMINATOR,
-            max_eras: spec::MAX_ERAS,
+            pow_target_spacing_secs: spec::POW_TARGET_SPACING_SECS,
+            difficulty_adjust_interval: spec::DIFFICULTY_ADJUST_INTERVAL,
+            pow_limit: crate::consensus::pow::pow_limit_for(network).to_string(),
+            bech32_hrp: crate::blockchain::bech32_hrp_for(network).to_string(),
             message: GENESIS_MESSAGE.to_string(),
             secret: GENESIS_SECRET.to_string(),
             timestamp: network.genesis_timestamp(),
@@ -267,33 +367,60 @@ impl GenesisParams {
         }
     }
 
+    /// The four header roots of the genesis block, derived from the genesis
+    /// transactions and the initial reward.
+    pub fn roots(&self) -> GenesisRoots {
+        let txs = genesis_transactions(&self.message, &self.secret);
+        GenesisRoots {
+            merkle_root: Block::compute_merkle_root(&txs),
+            transaction_root: Block::compute_transaction_root(&txs),
+            receipt_root: Block::compute_receipt_root(&txs),
+            state_root: genesis_state_root_for_reward(self.initial_reward),
+        }
+    }
+
     /// SHA3-256 commitment over all genesis-defining parameters. It is stored
     /// in the genesis header (`coinbase_txid`), so changing any parameter of
     /// this list changes the genesis hash. Rule parameters are not part of it.
+    /// (The nonce cannot be part of it: it is mined AFTER the commitment is
+    /// known; it enters the genesis hash directly and the pinned nonce is part
+    /// of `consensus_fingerprint_for`.)
     pub fn commitment(&self) -> String {
-        let payload = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-            GENESIS_COMMITMENT_TAG,
-            self.network_name,
-            self.hash_algo,
-            self.signature_algo,
-            self.decimals,
-            self.ald_per_xepc,
-            self.max_supply_xepc,
-            self.max_supply,
-            self.initial_reward_xepc,
-            self.initial_reward,
-            self.subsidy_halving_interval,
-            self.reward_reduction_numerator,
-            self.reward_reduction_denominator,
-            self.max_eras,
-            self.message,
-            self.secret,
-            self.timestamp,
-            self.output_script,
-            self.nbits,
-        );
-        xepay_crypto::sha3_256_hex(payload.as_bytes())
+        let roots = self.roots();
+        let parts: Vec<String> = vec![
+            GENESIS_COMMITMENT_TAG.to_string(),
+            self.network_name.clone(),
+            self.hash_algo.clone(),
+            self.signature_algo.clone(),
+            self.public_key_size.to_string(),
+            self.secret_key_size.to_string(),
+            self.signature_size.to_string(),
+            self.tx_pubkey_format.clone(),
+            self.tx_txid_probe.clone(),
+            self.tx_signing_probe.clone(),
+            self.decimals.to_string(),
+            self.ald_per_xepc.to_string(),
+            self.max_supply_xepc.to_string(),
+            self.max_supply.to_string(),
+            self.initial_reward_xepc.to_string(),
+            self.initial_reward.to_string(),
+            self.reward_reduction_numerator.to_string(),
+            self.reward_reduction_denominator.to_string(),
+            self.pow_target_spacing_secs.to_string(),
+            self.difficulty_adjust_interval.to_string(),
+            self.pow_limit.clone(),
+            self.bech32_hrp.clone(),
+            self.message.clone(),
+            self.secret.clone(),
+            self.timestamp.to_string(),
+            self.output_script.clone(),
+            self.nbits.to_string(),
+            roots.merkle_root,
+            roots.transaction_root,
+            roots.receipt_root,
+            roots.state_root,
+        ];
+        xepay_crypto::sha3_256_hex(parts.join("|").as_bytes())
     }
 }
 

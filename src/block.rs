@@ -43,6 +43,15 @@ pub struct Block {
     /// for blocks below `rules::state_root_activation_height()`.
     #[serde(default)]
     pub state_root: String,
+    /// Merkle root over the domain separated txids (hex). The genesis block
+    /// always carries it; other blocks from `rules::header_roots_active`. Empty
+    /// otherwise. See `compute_transaction_root`.
+    #[serde(default)]
+    pub transaction_root: String,
+    /// Merkle root over the receipts of the block (hex), same activation as
+    /// `transaction_root`. See `compute_receipt_root`.
+    #[serde(default)]
+    pub receipt_root: String,
 }
 
 /// Block layout written before `state_root` existed (bincode is not
@@ -101,6 +110,8 @@ impl Block {
             chainwork: o.chainwork,
             transactions: o.transactions,
             state_root: String::new(),
+            transaction_root: String::new(),
+            receipt_root: String::new(),
         })
     }
 
@@ -185,6 +196,59 @@ impl Block {
         }
 
         hex::encode(layer[0])
+    }
+
+    /// Merkle fold of 32-byte leaves (an odd layer repeats its last node), hex.
+    fn fold_leaves(mut layer: Vec<[u8; 32]>) -> String {
+        while layer.len() > 1 {
+            if layer.len() % 2 == 1 {
+                let last = *layer.last().unwrap();
+                layer.push(last);
+            }
+            let mut next: Vec<[u8; 32]> = Vec::with_capacity(layer.len() / 2);
+            for pair in layer.chunks(2) {
+                let mut buf = [0u8; 64];
+                buf[..32].copy_from_slice(&pair[0]);
+                buf[32..].copy_from_slice(&pair[1]);
+                next.push(xepay_crypto::sha3_256(&buf));
+            }
+            layer = next;
+        }
+        hex::encode(layer[0])
+    }
+
+    /// Transaction root: Merkle root over `SHA3-256("XEPAY_TX_ROOT_V1|" || txid)`
+    /// of every transaction. It is domain separated from `merkle_root`, so the
+    /// two roots can never be confused.
+    pub fn compute_transaction_root(transactions: &[Transaction]) -> String {
+        if transactions.is_empty() {
+            return sha3_256_hex(b"XEPAY_TX_ROOT_V1|empty");
+        }
+        let leaves: Vec<[u8; 32]> = transactions
+            .iter()
+            .map(|tx| xepay_crypto::sha3_256(format!("XEPAY_TX_ROOT_V1|{}", tx.txid).as_bytes()))
+            .collect();
+        Self::fold_leaves(leaves)
+    }
+
+    /// Receipt root: Merkle root over one receipt per transaction,
+    /// `SHA3-256("XEPAY_RECEIPT_ROOT_V1|" || position || "|" || txid || "|1|" || fee)`.
+    /// The `1` is the status: a block only contains transactions that succeeded
+    /// (a failing transaction makes the whole block invalid).
+    pub fn compute_receipt_root(transactions: &[Transaction]) -> String {
+        if transactions.is_empty() {
+            return sha3_256_hex(b"XEPAY_RECEIPT_ROOT_V1|empty");
+        }
+        let leaves: Vec<[u8; 32]> = transactions
+            .iter()
+            .enumerate()
+            .map(|(i, tx)| {
+                xepay_crypto::sha3_256(
+                    format!("XEPAY_RECEIPT_ROOT_V1|{}|{}|1|{}", i, tx.txid, tx.fee).as_bytes(),
+                )
+            })
+            .collect();
+        Self::fold_leaves(leaves)
     }
 
     /// Work of one block: floor(2^256 / (target + 1)), saturated to u128.
@@ -345,7 +409,13 @@ impl Block {
             chainwork,
             transactions,
             state_root: String::new(),
+            transaction_root: String::new(),
+            receipt_root: String::new(),
         };
+        if rules::header_roots_active(index) {
+            b.transaction_root = Self::compute_transaction_root(&b.transactions);
+            b.receipt_root = Self::compute_receipt_root(&b.transactions);
+        }
         b.hash = b.calculate_hash();
         Ok(b)
     }
@@ -378,11 +448,10 @@ impl Block {
         // derived from genesis parameters only.
         let coinbase_txid = params.commitment();
         // The two genesis transactions carry the genesis message and secret.
-        let transactions = vec![
-            Transaction::coinbase(params.message.clone()),
-            Transaction::secret(params.secret.clone()),
-        ];
-        let merkle_root = Self::compute_merkle_root(&transactions);
+        let transactions = genesis::genesis_transactions(&params.message, &params.secret);
+        // The four header roots are derived from the genesis parameters only.
+        let roots = params.roots();
+        let merkle_root = roots.merkle_root;
         // Serialized size estimate of the header strings plus a fixed padding.
         let size = (params.output_script.len()
             + merkle_root.len()
@@ -410,7 +479,9 @@ impl Block {
             miner_signature: String::new(),
             chainwork: params.chainwork,
             transactions,
-            state_root: String::new(),
+            state_root: roots.state_root,
+            transaction_root: roots.transaction_root,
+            receipt_root: roots.receipt_root,
         }
     }
 
@@ -521,7 +592,23 @@ impl Block {
             // through state_root, so headers verify without bodies.
             payload.extend_from_slice(self.state_root.as_bytes());
             payload.push(0);
+            payload.extend_from_slice(self.transaction_root.as_bytes());
+            payload.push(0);
+            payload.extend_from_slice(self.receipt_root.as_bytes());
+            payload.push(0);
             return sha3_256_hex(&payload);
+        }
+
+        if self.index == 0 {
+            // The genesis header always commits to its state root, transaction
+            // root and receipt root. The transactions follow below, so the
+            // genesis hash also binds the full genesis transaction bodies.
+            payload.extend_from_slice(self.state_root.as_bytes());
+            payload.push(0);
+            payload.extend_from_slice(self.transaction_root.as_bytes());
+            payload.push(0);
+            payload.extend_from_slice(self.receipt_root.as_bytes());
+            payload.push(0);
         }
 
         // Legacy layout: Transactions

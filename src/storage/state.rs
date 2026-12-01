@@ -651,7 +651,7 @@ impl StateDB {
         current_height: u64,
         next_auth_hash: &[u8],
     ) -> Result<(), String> {
-        if from == to && amount != rules::MIN_MESSAGE_AMOUNT {
+        if from == to && amount != rules::min_message_amount_at(current_height) {
             return Err("self-transfer is only allowed for message transactions".to_string());
         }
 

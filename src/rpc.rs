@@ -536,6 +536,7 @@ impl RpcHandler {
             "checkpoints_count": blockchain::checkpoint::list().len(),
             "checkpoints_highest": blockchain::checkpoint::highest(),
             "consensus_fingerprint": self.state.fingerprint(),
+            "rules_fingerprint": consensus::rules_fingerprint_for(self.state.network),
             "datadir": datadir::as_str(&datadir::datadir()),
             "total_chainwork": c.total_chainwork().to_string(),
         }))
@@ -1680,10 +1681,10 @@ impl RpcHandler {
         if message.is_empty() {
             return RpcResponse::err("message must not be empty");
         }
-        if message.len() > crate::consensus::rules::MAX_MESSAGE_LEN {
+        if message.len() > crate::consensus::rules::max_message_len_latest() {
             return RpcResponse::err(&format!(
                 "message exceeds {} bytes",
-                crate::consensus::rules::MAX_MESSAGE_LEN
+                crate::consensus::rules::max_message_len_latest()
             ));
         }
 
@@ -1781,7 +1782,7 @@ impl RpcHandler {
             "txid": txid,
             "from": entry.address,
             "to": entry.address,
-            "amount_ald": crate::consensus::rules::MIN_MESSAGE_AMOUNT,
+            "amount_ald": crate::consensus::rules::min_message_amount_latest(),
             "fee_xepc": to_coin(fee),
             "fee_ald": to_aldian(fee),
             "nonce": nonce,

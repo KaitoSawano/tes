@@ -3,6 +3,18 @@
 // file LICENSE or https://www.apache.org/licenses/LICENSE-2.0.
 
 //! Economic consensus parameters for XEPAY.
+//!
+//! Two kinds of parameters live here:
+//!
+//! * FATAL (genesis) parameters: `HASH_ALGO`, `SIGNATURE_ALGO`, `DECIMALS`,
+//!   `ALD_PER_XEPC`, `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD(_XEPC)`,
+//!   `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `POW_TARGET_SPACING_SECS`,
+//!   `DIFFICULTY_ADJUST_INTERVAL`, the genesis timestamp and nbits of every
+//!   network. They are committed in the genesis hash (`consensus::genesis`).
+//! * RULE parameters: `SUBSIDY_HALVING_INTERVAL`, `MAX_ERAS` and
+//!   `MINER_CONFIRMATION_WINDOW`. They are the BASE values of the rule set
+//!   (`consensus::rules::BASE_RULES`), never enter the genesis hash, and change
+//!   through an activation height only.
 
 use std::sync::OnceLock;
 
@@ -154,6 +166,7 @@ pub const INITIAL_REWARD_XEPC: u64 = 15;
 pub const INITIAL_REWARD: u64 = INITIAL_REWARD_XEPC * ALD_PER_XEPC;
 
 // Era interval (5,200,000 block ≈ 2.47 years).
+// RULE parameter: base value only, it does not influence the genesis hash.
 pub const SUBSIDY_HALVING_INTERVAL: u64 = 5_200_000;
 
 // Reward reduction per era: 10% (0.9x).
@@ -165,6 +178,7 @@ pub const REWARD_REDUCTION_DENOMINATOR: u64 = 10;
 // Maximum number of eras before reward becomes zero.
 // With 10% reduction, reward becomes < 1 ALD after ~185 eras.
 // We cap at 200 eras for safety.
+// RULE parameter: base value only, it does not influence the genesis hash.
 pub const MAX_ERAS: u32 = 200;
 
 // NOTE: DIFFICULTY_ADJUST_INTERVAL must be declared before
@@ -178,6 +192,7 @@ pub const RETARGET_TIMESPAN_SECS_V2: u64 = 15 * 3600;
 pub const RETARGET_INTERVAL_BLOCKS_V2: u64 = RETARGET_TIMESPAN_SECS_V2 / POW_TARGET_SPACING_SECS;
 pub const POW_TARGET_TIMESPAN_SECS: u64 =
     DIFFICULTY_ADJUST_INTERVAL * POW_TARGET_SPACING_SECS;
+// RULE parameter: base value only, it does not influence the genesis hash.
 pub const MINER_CONFIRMATION_WINDOW: u64 = 69_120;
 
 // ----------------------------------------------------------------------

@@ -506,8 +506,11 @@ impl Blockchain {
     pub fn calculate_reward(height: u64) -> u64 {
         // Compare in u64 BEFORE narrowing: `as u32` would wrap for huge
         // heights and make a far-future era look like era 0.
-        let era_u64 = height / spec::SUBSIDY_HALVING_INTERVAL;
-        if era_u64 >= spec::MAX_ERAS as u64 {
+        // Era length and era count are RULE parameters: they come from the rule
+        // set that is active at `height`, never from the genesis block.
+        let rule_set = crate::consensus::rules::rules_at(height);
+        let era_u64 = height / rule_set.subsidy_halving_interval;
+        if era_u64 >= rule_set.max_eras as u64 {
             return 0;
         }
         let era = era_u64 as u32;
@@ -528,11 +531,12 @@ impl Blockchain {
     }
 
     pub fn current_era(&self) -> u64 {
-        self.height() / spec::SUBSIDY_HALVING_INTERVAL
+        self.height() / crate::consensus::rules::subsidy_halving_interval_at(self.height())
     }
 
     pub fn blocks_until_halving(&self) -> u64 {
-        let next = (self.current_era() + 1).saturating_mul(spec::SUBSIDY_HALVING_INTERVAL);
+        let interval = crate::consensus::rules::subsidy_halving_interval_at(self.height());
+        let next = (self.current_era() + 1).saturating_mul(interval);
         next.saturating_sub(self.height())
     }
 
