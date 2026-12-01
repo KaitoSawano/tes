@@ -392,7 +392,7 @@ pub fn xephash_start_nbits() -> u32 {
 /// True when the difficulty is recomputed right AFTER the block at `height`
 /// is connected (so block `height + 1` may carry a new `nbits`).
 /// Before the Xephash activation the legacy schedule applies; from it, the
-/// difficulty restarts and is retargeted every `RETARGET_INTERVAL_BLOCKS_V2`.
+/// difficulty restarts and is retargeted every `RETARGET_INTERVAL_BLOCKS`.
 pub fn retarget_after(height: u64) -> bool {
     use crate::consensus::spec::{self, Network};
     if spec::current_network() == Network::Regtest || height == 0 {
@@ -400,7 +400,7 @@ pub fn retarget_after(height: u64) -> bool {
     }
     let activation = xephash_activation_height();
     if height >= activation {
-        height > activation && (height - activation) % spec::RETARGET_INTERVAL_BLOCKS_V2 == 0
+        height > activation && (height - activation) % spec::RETARGET_INTERVAL_BLOCKS == 0
     } else {
         height % spec::DIFFICULTY_ADJUST_INTERVAL == 0
     }

@@ -1297,8 +1297,14 @@ impl Blockchain {
     ///
     /// * Before the Xephash activation: legacy schedule (long interval).
     /// * From the activation: the difficulty restarts at
-    ///   `rules::xephash_start_nbits()` and is retargeted every 15 hours
-    ///   (`RETARGET_INTERVAL_BLOCKS_V2` blocks, counted from the activation).
+    ///   `rules::xephash_start_nbits()` and is retargeted every 60 seconds
+    ///   (`RETARGET_INTERVAL_BLOCKS` blocks, counted from the activation).
+    ///
+    /// Every block carries the difficulty it was mined with, so the difficulty
+    /// of the next block follows from the tip alone: unchanged, restarted at
+    /// the Xephash activation, or retargeted from the last window. This is
+    /// O(1) per block. (Walking all windows from genesis would cost one
+    /// retarget per 4 blocks of history on every connected block.)
     pub fn adjust_difficulty(&mut self) {
         let net = spec::current_network();
         let genesis_nbits = net.genesis_nbits();
@@ -1308,33 +1314,32 @@ impl Blockchain {
         }
         let tip = self.height();
         let activation = rules::xephash_activation_height();
-        let mut nbits;
-        if tip.saturating_add(1) < activation {
-            // Legacy schedule.
-            nbits = genesis_nbits;
-            let interval = spec::DIFFICULTY_ADJUST_INTERVAL;
-            let mut h = interval;
-            while h <= tip {
-                nbits = self.retarget_window(h, interval, spec::POW_TARGET_TIMESPAN_SECS, nbits);
-                h = match h.checked_add(interval) {
-                    Some(v) => v,
-                    None => break,
-                };
-            }
+        let tip_nbits = match self.chain.last() {
+            Some(b) => b.nbits,
+            None => genesis_nbits,
+        };
+        self.nbits = if tip.saturating_add(1) == activation {
+            // The first Xephash block restarts the difficulty.
+            rules::xephash_start_nbits()
+        } else if !rules::retarget_after(tip) {
+            tip_nbits
+        } else if tip >= activation {
+            // Xephash schedule: one retarget every 60 seconds.
+            self.retarget_window(
+                tip,
+                spec::RETARGET_INTERVAL_BLOCKS,
+                spec::RETARGET_TIMESPAN_SECS,
+                tip_nbits,
+            )
         } else {
-            // Xephash schedule: restart, then one retarget every 15 hours.
-            nbits = rules::xephash_start_nbits();
-            let interval = spec::RETARGET_INTERVAL_BLOCKS_V2;
-            let mut h = activation.saturating_add(interval);
-            while h <= tip {
-                nbits = self.retarget_window(h, interval, spec::RETARGET_TIMESPAN_SECS_V2, nbits);
-                h = match h.checked_add(interval) {
-                    Some(v) => v,
-                    None => break,
-                };
-            }
-        }
-        self.nbits = nbits;
+            // Legacy schedule (before the Xephash activation), also every 60 seconds.
+            self.retarget_window(
+                tip,
+                spec::DIFFICULTY_ADJUST_INTERVAL,
+                spec::POW_TARGET_TIMESPAN_SECS,
+                tip_nbits,
+            )
+        };
     }
 
     fn median_time_past_at(&self, height: usize) -> i64 {

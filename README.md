@@ -1,6 +1,6 @@
 > A fast-block, post-quantum Layer-1 payment network written in Rust.
 > **Ed25519** signatures with auto key-rotation, **SHA3-256** hashing, **Xephash** memory-hard proof of work.
-> **15-second target block time**, difficulty retargeted every 15 hours.
+> **15-second target block time**, difficulty retargeted every 60 seconds.
 
 ![language](https://img.shields.io/badge/language-Rust-orange)
 ![hash](https://img.shields.io/badge/hash-SHA3--256-green)
@@ -28,7 +28,7 @@ headers-first peer-to-peer protocol. It focuses on one job: fast, verifiable val
 | Maximum supply | 780,000,000 XEPC (8 decimals) |
 | Initial block reward | 15 XEPC, reduced by 10% every 5,200,000 blocks (about 2.47 years) |
 | Block time | 15 seconds |
-| Difficulty retarget | every 15 hours (3,600 blocks), limited to 0.25x .. 4x per window |
+| Difficulty retarget | every 60 seconds (4 blocks), limited to 0.25x .. 4x per window |
 | Block limit | 1,000 transactions |
 | Coinbase maturity | 100 blocks |
 | Default fee | 0.01 XEPC |

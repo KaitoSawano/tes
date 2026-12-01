@@ -37,14 +37,15 @@ full dataset (Main: 128 MiB) once per epoch.
 
 Parameters live in `crypto/src/xephash.rs` (`Params::MAIN`, `TEST`, `REGTEST`).
 
-## Difficulty (15 hour retarget)
+## Difficulty (60 second retarget)
 
 From the Xephash activation the difficulty restarts at `rules::xephash_start_nbits()`
-and is retargeted every 3600 blocks (15 hours at 15 s blocks), counted from the
+and is retargeted every 4 blocks (60 seconds at 15 s blocks), counted from the
 activation block. The measured time of a window uses the median-time-past of its
 first and last block. The change per window is clamped to 0.25x .. 4x and the
 target never exceeds the proof-of-work limit. `Blockchain::adjust_difficulty`
-recomputes the value from the chain, so it survives restarts and reorgs.
+derives the value of the next block from the tip (every block carries the difficulty it was
+mined with), so it costs the same for every block and survives restarts and reorgs.
 
 ## Checkpoints
 

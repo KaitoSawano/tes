@@ -107,8 +107,8 @@ pub fn rules_fingerprint_in(network: Network, schedule: &[rules::RuleEra]) -> St
         softfork_fingerprint,
         state_root_activation.to_string(),
         xephash_activation.to_string(),
-        spec::RETARGET_TIMESPAN_SECS_V2.to_string(),
-        spec::RETARGET_INTERVAL_BLOCKS_V2.to_string(),
+        spec::RETARGET_TIMESPAN_SECS.to_string(),
+        spec::RETARGET_INTERVAL_BLOCKS.to_string(),
         rules::UNDO_RETENTION.to_string(),
     ];
     sha3_256_hex(parts.join("|").as_bytes())
