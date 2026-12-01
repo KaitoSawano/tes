@@ -217,34 +217,34 @@ impl Block {
         hex::encode(layer[0])
     }
 
-    /// Transaction root: Merkle root over `SHA3-256("XEPAY_TX_ROOT_V1|" || txid)`
+    /// Transaction root: Merkle root over `SHA3-256("XEPAY_TX_ROOT|" || txid)`
     /// of every transaction. It is domain separated from `merkle_root`, so the
     /// two roots can never be confused.
     pub fn compute_transaction_root(transactions: &[Transaction]) -> String {
         if transactions.is_empty() {
-            return sha3_256_hex(b"XEPAY_TX_ROOT_V1|empty");
+            return sha3_256_hex(b"XEPAY_TX_ROOT|empty");
         }
         let leaves: Vec<[u8; 32]> = transactions
             .iter()
-            .map(|tx| xepay_crypto::sha3_256(format!("XEPAY_TX_ROOT_V1|{}", tx.txid).as_bytes()))
+            .map(|tx| xepay_crypto::sha3_256(format!("XEPAY_TX_ROOT|{}", tx.txid).as_bytes()))
             .collect();
         Self::fold_leaves(leaves)
     }
 
     /// Receipt root: Merkle root over one receipt per transaction,
-    /// `SHA3-256("XEPAY_RECEIPT_ROOT_V1|" || position || "|" || txid || "|1|" || fee)`.
+    /// `SHA3-256("XEPAY_RECEIPT_ROOT|" || position || "|" || txid || "|1|" || fee)`.
     /// The `1` is the status: a block only contains transactions that succeeded
     /// (a failing transaction makes the whole block invalid).
     pub fn compute_receipt_root(transactions: &[Transaction]) -> String {
         if transactions.is_empty() {
-            return sha3_256_hex(b"XEPAY_RECEIPT_ROOT_V1|empty");
+            return sha3_256_hex(b"XEPAY_RECEIPT_ROOT|empty");
         }
         let leaves: Vec<[u8; 32]> = transactions
             .iter()
             .enumerate()
             .map(|(i, tx)| {
                 xepay_crypto::sha3_256(
-                    format!("XEPAY_RECEIPT_ROOT_V1|{}|{}|1|{}", i, tx.txid, tx.fee).as_bytes(),
+                    format!("XEPAY_RECEIPT_ROOT|{}|{}|1|{}", i, tx.txid, tx.fee).as_bytes(),
                 )
             })
             .collect();

@@ -182,7 +182,6 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
             max_outputs_per_tx: 10,
             miner_confirmation_window: 1000,
             subsidy_halving_interval: 1_000_000,
-            max_eras: 100,
         },
     }];
     assert!(rules::validate_schedule_in(&schedule).is_ok());
@@ -190,7 +189,6 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
     assert_eq!(rules::rules_in(&schedule, 1000).max_tx_per_block, 5000);
     assert_eq!(rules::rules_in(&schedule, u64::MAX).block_version, 2);
     assert_eq!(rules::rules_in(&schedule, u64::MAX).subsidy_halving_interval, 1_000_000);
-    assert_eq!(rules::rules_in(&schedule, u64::MAX).max_eras, 100);
     assert_eq!(rules::rules_in(&schedule, 999).subsidy_halving_interval, spec::SUBSIDY_HALVING_INTERVAL);
     // Old blocks keep the old rules; the genesis block keeps its own version.
     assert_eq!(rules::rules_in(&schedule, 1).coinbase_maturity, rules::COINBASE_MATURITY);
@@ -305,9 +303,8 @@ fn a_block_that_violates_a_checkpoint_is_rejected_not_fatal() {
 }
 
 /// Every rule parameter by its constant name.
-const RULE_PARAMETER_NAMES: [&str; 13] = [
+const RULE_PARAMETER_NAMES: [&str; 12] = [
     "SUBSIDY_HALVING_INTERVAL",
-    "MAX_ERAS",
     "MAX_TX_PER_BLOCK",
     "COINBASE_MATURITY",
     "MAX_NOTE_LEN",
@@ -349,7 +346,6 @@ fn rule_parameters_do_not_change_the_genesis_or_the_consensus_fingerprint() {
             max_outputs_per_tx: 10,
             miner_confirmation_window: 1000,
             subsidy_halving_interval: 1_000_000,
-            max_eras: 100,
         },
     }];
     for net in NETWORKS {
@@ -383,7 +379,6 @@ fn every_rule_parameter_changes_only_the_rules_fingerprint() {
         "max_outputs_per_tx",
         "miner_confirmation_window",
         "subsidy_halving_interval",
-        "max_eras",
     ];
     for net in NETWORKS {
         let consensus_before = consensus::consensus_fingerprint_for(net);
@@ -400,8 +395,7 @@ fn every_rule_parameter_changes_only_the_rules_fingerprint() {
                 6 => changed.max_inputs_per_tx += 1,
                 7 => changed.max_outputs_per_tx += 1,
                 8 => changed.miner_confirmation_window += 1,
-                9 => changed.subsidy_halving_interval += 1,
-                _ => changed.max_eras += 1,
+                _ => changed.subsidy_halving_interval += 1,
             }
             let schedule = [RuleEra { activation_height: 10, rules: changed }];
             assert!(rules::validate_schedule_in(&schedule).is_ok(), "{}: schedule must be valid", name);
@@ -418,21 +412,17 @@ fn every_rule_parameter_changes_only_the_rules_fingerprint() {
 }
 
 #[test]
-fn reward_era_length_and_count_are_rules_not_genesis() {
+fn reward_era_length_is_a_rule_not_genesis() {
     // Base values apply from block 1 on and are only reachable through the rule set.
     assert_eq!(rules::subsidy_halving_interval_at(0), spec::SUBSIDY_HALVING_INTERVAL);
-    assert_eq!(rules::max_eras_at(u64::MAX), spec::MAX_ERAS);
     let src = include_str!("../consensus/genesis.rs");
     for line in code_lines(src) {
-        assert!(!line.contains("SUBSIDY_HALVING_INTERVAL") && !line.contains("MAX_ERAS"), "{}", line);
+        assert!(!line.contains("SUBSIDY_HALVING_INTERVAL"), "{}", line);
     }
     // A zero era length would divide by zero in the reward formula: such a schedule is refused.
     let mut zero_interval = rules::BASE_RULES;
     zero_interval.subsidy_halving_interval = 0;
     assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 5, rules: zero_interval }]).is_err());
-    let mut zero_eras = rules::BASE_RULES;
-    zero_eras.max_eras = 0;
-    assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 5, rules: zero_eras }]).is_err());
 }
 
 #[test]

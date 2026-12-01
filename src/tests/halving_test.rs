@@ -34,15 +34,20 @@ fn reward_era_2() {
 }
 
 #[test]
-fn reward_at_max_eras_is_zero() {
-    let height = blockchain::subsidy_halving_interval() * (blockchain::max_eras() as u64);
-    let r = Blockchain::calculate_reward(height);
-    assert_eq!(r, 0);
-}
-
-#[test]
-fn reward_beyond_max_eras_is_zero() {
-    let height = blockchain::subsidy_halving_interval() * (blockchain::max_eras() as u64 + 1);
-    let r = Blockchain::calculate_reward(height);
-    assert_eq!(r, 0);
+fn reward_has_no_era_limit_and_reaches_zero_by_itself() {
+    let interval = blockchain::subsidy_halving_interval();
+    // The reward never grows from one era to the next ...
+    let mut previous = Blockchain::calculate_reward(0);
+    let mut reached_zero = false;
+    for era in 1..400u64 {
+        let r = Blockchain::calculate_reward(interval * era);
+        assert!(r <= previous, "era {} pays more than era {}", era, era - 1);
+        if r == 0 {
+            reached_zero = true;
+        }
+        previous = r;
+    }
+    // ... it reaches 0 on its own (there is no cap on the number of eras) and stays there.
+    assert!(reached_zero);
+    assert_eq!(Blockchain::calculate_reward(u64::MAX), 0);
 }

@@ -49,7 +49,7 @@ are isolated.
 
 `MAX_TX_PER_BLOCK`, `COINBASE_MATURITY`, `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`,
 `MAX_INPUTS_PER_TX`, `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`, the soft fork
-deployments (`softfork_fingerprint`), `SUBSIDY_HALVING_INTERVAL` and `MAX_ERAS`.
+deployments (`softfork_fingerprint`) and `SUBSIDY_HALVING_INTERVAL`.
 
 They never enter the genesis hash, nor `consensus_fingerprint_for()`. They are covered by the separate
 `rules_fingerprint_for()` (informational). Block version, previous hash, chainwork and the date string of block 0
@@ -64,7 +64,7 @@ switches use an activation constant (`STATE_ROOT_ACTIVATION_*`, `XEPHASH_ACTIVAT
 Where a call site has no height (transaction creation, mempool checks, RPC) it uses the `*_latest()` accessor,
 like the note length always did. Reward and message amount in block processing use the exact height.
 
-Reward note: `SUBSIDY_HALVING_INTERVAL` and `MAX_ERAS` select the era with `era = height / interval`. A schedule
+Reward note: `SUBSIDY_HALVING_INTERVAL` selects the era with `era = height / interval`. There is no limit on the number of eras: the integer reward reaches 0 by itself. A schedule
 that changes the interval moves the era counter, so use it only for changes that do not let the reward grow.
 `MAX_SUPPLY`, a fatal parameter, stays the hard cap (`rule_total_supply`).
 

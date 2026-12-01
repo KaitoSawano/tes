@@ -28,7 +28,7 @@ is right and this document has a bug.
 | Reward schedule | multiplied by 9/10 every era (a 10% reduction, not a halving) |
 | Era length | 5,200,000 blocks (about 2.47 years at 15 s per block) |
 | Rounding | integer arithmetic; the reward is rounded down at every era step |
-| Eras with a non-zero reward | 185 (the last era pays 1 ALD per block); hard cap of 200 eras |
+| Eras with a non-zero reward | 185 (the last era pays 1 ALD per block); there is no limit on the number of eras, the reward reaches 0 by itself |
 | Total emission (exact, computed from the reward function) | 779,999,957.88 XEPC |
 | Genesis block reward | 15 XEPC (the genesis block is block 0 of era 0) |
 | Uncle rewards | none (the chain has no uncle blocks) |
@@ -144,9 +144,9 @@ Genesis (message `XEPAY Genesis - 2026`; mined again for the Ed25519 hard fork, 
 
 | Network | Timestamp (UTC) | Hash |
 |---|---|---|
-| Mainnet | 2026-11-15 09:09:40 | `000008df6ac81924f6cec55460529289a0f54ad7259da05f5ea91244cd1720b6` |
-| Testnet | 2026-11-15 09:12:12 | `000008f7cd50f2c52fefb15c2789a7783f65dd3d01b5f7305d376cf1b85ba1cd` |
-| Regtest | 2026-11-15 09:13:24 | `3e430341d10970abde3d8b7929a2bdebae39c4234ecfbe5bf44a402fd950221a` |
+| Mainnet | 2026-11-15 09:09:40 | `000003bdea49916c5b24538484d08ed16941329c810b5617d17935a54c72dd59` |
+| Testnet | 2026-11-15 09:12:12 | `000004622990a1de3c9b3714e9feb33573c27997baa4e5fce6d15640273a66d2` |
+| Regtest | 2026-11-15 09:13:24 | `7c6a307e051a57ee14a01f51be7b3b8ad9b0d7ab3c0e8bcb1297f619ecf12646` |
 
 The genesis block is immutable and depends on genesis parameters only (see
 `GENESIS_AND_RULES.md`). The node mines it at start and refuses to run if it does not

@@ -557,12 +557,13 @@ impl RpcHandler {
         let current_height = c.height();
         let era_interval = consensus::subsidy_halving_interval();
         let current_era = current_height / era_interval;
-        let max_eras = consensus::max_eras() as u64;
 
         let mut remaining_blocks: u64 = 0;
         let mut era_reward = consensus::initial_reward();
 
-        for era in current_era..max_eras {
+        // No era limit: the loop ends when the reward reaches 0 by itself.
+        let mut era = current_era;
+        loop {
             let blocks_in_era = if era == current_era {
                 era_interval - (current_height % era_interval)
             } else {
@@ -573,6 +574,7 @@ impl RpcHandler {
                 .saturating_mul(consensus::reward_reduction_numerator())
                 / consensus::reward_reduction_denominator();
             if era_reward == 0 { break; }
+            era += 1;
         }
 
         RpcResponse::ok(json!({

@@ -10,7 +10,7 @@
 //! The rule parameters are: `MAX_TX_PER_BLOCK`, `COINBASE_MATURITY`,
 //! `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`, `MAX_INPUTS_PER_TX`,
 //! `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`,
-//! the soft fork deployments, `SUBSIDY_HALVING_INTERVAL` and `MAX_ERAS`.
+//! the soft fork deployments, and `SUBSIDY_HALVING_INTERVAL`.
 
 // The number of blocks a coinbase reward must mature before it can be spent.
 pub const COINBASE_MATURITY: u64 = 100;
@@ -99,8 +99,6 @@ pub struct RuleSet {
     /// that keep the reward from growing; `MAX_SUPPLY` (a genesis parameter)
     /// stays the hard cap either way.
     pub subsidy_halving_interval: u64,
-    /// Number of eras after which the reward is zero.
-    pub max_eras: u32,
 }
 
 /// The base rules, valid from block 1 until the first era.
@@ -115,7 +113,6 @@ pub const BASE_RULES: RuleSet = RuleSet {
     max_outputs_per_tx: MAX_OUTPUTS_PER_TX,
     miner_confirmation_window: crate::consensus::spec::MINER_CONFIRMATION_WINDOW,
     subsidy_halving_interval: crate::consensus::spec::SUBSIDY_HALVING_INTERVAL,
-    max_eras: crate::consensus::spec::MAX_ERAS,
 };
 
 /// A rule change that takes effect at `activation_height`.
@@ -232,11 +229,6 @@ pub fn subsidy_halving_interval_at(height: u64) -> u64 {
     rules_at(height).subsidy_halving_interval
 }
 
-/// Number of reward eras at `height`.
-pub fn max_eras_at(height: u64) -> u32 {
-    rules_at(height).max_eras
-}
-
 /// Version a block at `height` must carry. The genesis block has its own frozen
 /// version (`genesis::GENESIS_BLOCK_VERSION`).
 pub fn block_version_at(height: u64) -> u32 {
@@ -272,7 +264,6 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             || r.min_message_amount == 0
             || r.miner_confirmation_window == 0
             || r.subsidy_halving_interval == 0
-            || r.max_eras == 0
         {
             return Err(format!("rule era at {} has an unusable value", era.activation_height));
         }
@@ -293,7 +284,7 @@ pub fn validate_schedule() -> Result<(), String> {
 pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
     let text = |r: &RuleSet| {
         format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             r.max_tx_per_block,
             r.coinbase_maturity,
             r.max_note_len,
@@ -303,8 +294,7 @@ pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
             r.max_inputs_per_tx,
             r.max_outputs_per_tx,
             r.miner_confirmation_window,
-            r.subsidy_halving_interval,
-            r.max_eras
+            r.subsidy_halving_interval
         )
     };
     let mut parts: Vec<String> = vec![format!("base:{}", text(&BASE_RULES))];

@@ -11,7 +11,7 @@
 //!   `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `POW_TARGET_SPACING_SECS`,
 //!   `DIFFICULTY_ADJUST_INTERVAL`, the genesis timestamp and nbits of every
 //!   network. They are committed in the genesis hash (`consensus::genesis`).
-//! * RULE parameters: `SUBSIDY_HALVING_INTERVAL`, `MAX_ERAS` and
+//! * RULE parameters: `SUBSIDY_HALVING_INTERVAL` and
 //!   `MINER_CONFIRMATION_WINDOW`. They are the BASE values of the rule set
 //!   (`consensus::rules::BASE_RULES`), never enter the genesis hash, and change
 //!   through an activation height only.
@@ -181,11 +181,9 @@ pub const SUBSIDY_HALVING_INTERVAL: u64 = 5_200_000;
 pub const REWARD_REDUCTION_NUMERATOR: u64 = 9;
 pub const REWARD_REDUCTION_DENOMINATOR: u64 = 10;
 
-// Maximum number of eras before reward becomes zero.
-// With 10% reduction, reward becomes < 1 ALD after ~185 eras.
-// We cap at 200 eras for safety.
-// RULE parameter: base value only, it does not influence the genesis hash.
-pub const MAX_ERAS: u32 = 200;
+// There is no limit on the number of eras (the emission model has none). With
+// a 10% reduction and integer rounding the reward reaches 0 Aldian by itself,
+// after about 185 eras, and stays 0.
 
 // NOTE: DIFFICULTY_ADJUST_INTERVAL must be declared before
 // POW_TARGET_TIMESPAN_SECS because the latter depends on the former.
@@ -258,7 +256,6 @@ pub fn initial_reward() -> u64 { INITIAL_REWARD }
 pub fn subsidy_halving_interval() -> u64 { SUBSIDY_HALVING_INTERVAL }
 pub fn reward_reduction_numerator() -> u64 { REWARD_REDUCTION_NUMERATOR }
 pub fn reward_reduction_denominator() -> u64 { REWARD_REDUCTION_DENOMINATOR }
-pub fn max_eras() -> u32 { MAX_ERAS }
 pub fn pow_target_spacing_secs() -> u64 { POW_TARGET_SPACING_SECS }
 pub fn pow_target_timespan_secs() -> u64 { POW_TARGET_TIMESPAN_SECS }
 pub fn miner_confirmation_window() -> u64 { MINER_CONFIRMATION_WINDOW }

@@ -405,7 +405,6 @@ pub use spec::decimals;
 pub use spec::difficulty_adjust_interval;
 pub use spec::hash_algo;
 pub use spec::initial_reward;
-pub use spec::max_eras;
 pub use spec::max_supply;
 pub use spec::max_supply_xepc;
 pub use spec::miner_confirmation_window;
@@ -503,16 +502,12 @@ impl Blockchain {
     }
 
     pub fn calculate_reward(height: u64) -> u64 {
-        // Compare in u64 BEFORE narrowing: `as u32` would wrap for huge
-        // heights and make a far-future era look like era 0.
-        // Era length and era count are RULE parameters: they come from the rule
-        // set that is active at `height`, never from the genesis block.
+        // The era length is a RULE parameter: it comes from the rule set that is
+        // active at `height`, never from the genesis block. The era stays a u64
+        // (no narrowing), so a far-future height can never look like era 0.
         let rule_set = crate::consensus::rules::rules_at(height);
-        let era_u64 = height / rule_set.subsidy_halving_interval;
-        if era_u64 >= rule_set.max_eras as u64 {
-            return 0;
-        }
-        let era = era_u64 as u32;
+        // There is no era limit: the reward reaches 0 by itself (see below).
+        let era = height / rule_set.subsidy_halving_interval;
 
         let mut reward = spec::INITIAL_REWARD;
 

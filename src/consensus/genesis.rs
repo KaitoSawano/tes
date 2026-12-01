@@ -68,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "000008df6ac81924f6cec55460529289a0f54ad7259da05f5ea91244cd1720b6";
+    "000003bdea49916c5b24538484d08ed16941329c810b5617d17935a54c72dd59";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -78,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 88419;
+pub const EXPECTED_GENESIS_NONCE: u64 = 763551;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -89,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "000008f7cd50f2c52fefb15c2789a7783f65dd3d01b5f7305d376cf1b85ba1cd";
+    "000004622990a1de3c9b3714e9feb33573c27997baa4e5fce6d15640273a66d2";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -99,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 1309519;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 978967;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -110,7 +110,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "3e430341d10970abde3d8b7929a2bdebae39c4234ecfbe5bf44a402fd950221a";
+    "7c6a307e051a57ee14a01f51be7b3b8ad9b0d7ab3c0e8bcb1297f619ecf12646";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -128,14 +128,14 @@ pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 1;
 // ----------------------------------------------------------------------
 
 // The expected genesis transaction root (Merkle root over the domain separated txids).
-pub const EXPECTED_GENESIS_TRANSACTION_ROOT: &str = "504ceba76c11ae1ad937ff3552a1cd559466477f3f93441e341d77420da6f07a";
+pub const EXPECTED_GENESIS_TRANSACTION_ROOT: &str = "8557a994436b0aaefdac44d7217f7fbbe22fa8721f86c4d24cbb319b2e3c5c3c";
 
 // The expected genesis receipt root (Merkle root over the genesis receipts).
-pub const EXPECTED_GENESIS_RECEIPT_ROOT: &str = "b2cf445dc64d7f364e98fac89e25fedc49776cf462d5f5e32affe11e37fa0d7e";
+pub const EXPECTED_GENESIS_RECEIPT_ROOT: &str = "7df3c0367f08655b671f97613a5ee5e876abff3fcdf9693e2bc107d7ffebe9f4";
 
 // The expected genesis state root (commitment to the genesis state: the single
 // GENESIS account that holds the initial reward).
-pub const EXPECTED_GENESIS_STATE_ROOT: &str = "285a8295c7938277e86c8d40ee81d9f7298a520cd2c7367414757e53b4f721ec";
+pub const EXPECTED_GENESIS_STATE_ROOT: &str = "9b23e71999d11b93327b23ba0bc419187b54462197f1be9407c9f17db1132f36";
 
 // ----------------------------------------------------------------------
 // Network-aware accessors
@@ -232,11 +232,11 @@ pub const GENESIS_MINED_FOR: &str = "GENESIS";
 /// Fixed padding used in the genesis `blockchain_size` field.
 pub const GENESIS_SIZE_PADDING: u64 = 256;
 
-/// Version tag of the genesis commitment format (v2: signature sizes, key
+/// Version tag of the genesis commitment format (signature sizes, key
 /// encoding, proof-of-work limit, Bech32 prefix, block time, difficulty interval
 /// and the four header roots were added; the reward era length and era count
 /// were removed because they are rule parameters).
-pub const GENESIS_COMMITMENT_TAG: &str = "xepay-genesis-v2";
+pub const GENESIS_COMMITMENT_TAG: &str = "xepay-genesis";
 
 /// Human readable genesis time (UTC, `YYYY-MM-DD HH:MM:SS`) of each network.
 /// Stored as constants so that a change of a date formatting helper can never

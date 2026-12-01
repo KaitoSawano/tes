@@ -36,7 +36,7 @@ pub fn consensus_fingerprint_for(network: Network) -> String {
     let roots = params.roots();
     let (txid_probe, signing_probe) = crate::transaction::format_probe(network);
     let parts: Vec<String> = vec![
-        "xepay-consensus-fingerprint-v2".to_string(),
+        "xepay-consensus-fingerprint".to_string(),
         network.name().to_string(),
         spec::HASH_ALGO.to_string(),
         spec::SIGNATURE_ALGO.to_string(),
@@ -100,7 +100,7 @@ pub fn rules_fingerprint_in(network: Network, schedule: &[rules::RuleEra]) -> St
         Network::Regtest => (rules::STATE_ROOT_ACTIVATION_REGTEST, rules::XEPHASH_ACTIVATION_REGTEST),
     };
     let parts: Vec<String> = vec![
-        "xepay-rules-fingerprint-v1".to_string(),
+        "xepay-rules-fingerprint".to_string(),
         rules::schedule_fingerprint_in(schedule),
         rules::ZERO_HASH.to_string(),
         rules::MESSAGE_PREFIX.to_string(),
@@ -165,7 +165,6 @@ pub use spec::decimals;
 pub use spec::difficulty_adjust_interval;
 pub use spec::hash_algo;
 pub use spec::initial_reward;
-pub use spec::max_eras;
 pub use spec::max_supply;
 pub use spec::max_supply_xepc;
 pub use spec::miner_confirmation_window;
