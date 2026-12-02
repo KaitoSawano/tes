@@ -160,9 +160,9 @@ Genesis (message `XEPAY Genesis - 2026`; Ed25519 signatures, see `docs/HARD_FORK
 
 | Network | Timestamp (UTC) | Hash |
 |---|---|---|
-| Mainnet | 2026-11-15 09:09:40 | `000004976010033899341cff6f46fd1e3c3819da042baee4eae30a385b343e58` |
-| Testnet | 2026-11-15 09:12:12 | `000009d38185bd3b9b7d651fbd98164930a5d21b9b44bd130f1d9c9f7e882430` |
-| Regtest | 2026-11-15 09:13:24 | `54facab75a69f35bdcd39e371030263f1aab423c6e06c6a1f5c90b69f79fa741` |
+| Mainnet | 2026-11-15 09:09:40 | `00000f02b39d7bfce91e051ded6f55d66460ded039693f1057af0b64e420507b` |
+| Testnet | 2026-11-15 09:12:12 | `000000893a8c2c2515e08cc6cff1cde7c840817867b1fd625e10d744a0b0c60e` |
+| Regtest | 2026-11-15 09:13:24 | `038ce35e3efd5996c87a2a08bac7a7cef58c16214376fb8965975ff2eac93ebc` |
 
 The genesis block is immutable and depends on genesis parameters only (see
 `GENESIS_AND_RULES.md`). The node mines it at start and refuses to run if it does not

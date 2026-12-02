@@ -55,7 +55,6 @@ pub fn consensus_fingerprint_for(network: Network) -> String {
         spec::REWARD_REDUCTION_DENOMINATOR.to_string(),
         spec::UNCLE_REWARD_DIVISOR.to_string(),
         spec::POW_TARGET_SPACING_SECS.to_string(),
-        spec::DIFFICULTY_ADJUST_INTERVAL.to_string(),
         pow::pow_limit_for(network).to_string(),
         blockchain::bech32_hrp_for(network).to_string(),
         genesis::GENESIS_MESSAGE.to_string(),
@@ -108,8 +107,6 @@ pub fn rules_fingerprint_in(network: Network, schedule: &[rules::RuleEra]) -> St
         softfork_fingerprint,
         state_root_activation.to_string(),
         xephash_activation.to_string(),
-        spec::RETARGET_TIMESPAN_SECS.to_string(),
-        spec::RETARGET_INTERVAL_BLOCKS.to_string(),
         rules::UNDO_RETENTION.to_string(),
     ];
     sha3_256_hex(parts.join("|").as_bytes())

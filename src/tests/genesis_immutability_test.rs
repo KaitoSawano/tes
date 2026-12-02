@@ -74,7 +74,6 @@ fn every_genesis_parameter_changes_the_genesis_hash() {
         add("txid probe (public key encoding in the txid)", &|p| p.tx_txid_probe.push('x'));
         add("signing probe (public key encoding in the signing hash)", &|p| p.tx_signing_probe.push('x'));
         add("block time", &|p| p.pow_target_spacing_secs += 1);
-        add("difficulty adjust interval", &|p| p.difficulty_adjust_interval += 1);
         add("proof-of-work limit", &|p| p.pow_limit.push('x'));
         add("bech32 prefix", &|p| p.bech32_hrp.push('x'));
         add("message", &|p| p.message.push('x'));
@@ -113,7 +112,6 @@ fn genesis_params_list_has_no_rule_parameter() {
         reward_reduction_denominator: _,
         uncle_reward_divisor: _,
         pow_target_spacing_secs: _,
-        difficulty_adjust_interval: _,
         pow_limit: _,
         bech32_hrp: _,
         message: _,
@@ -186,6 +184,7 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
             subsidy_halving_interval: 1_000_000,
             max_uncles_per_block: 1,
             max_uncle_depth: 3,
+            retarget_interval: 1_200,
         },
     }];
     assert!(rules::validate_schedule_in(&schedule).is_ok());
@@ -307,7 +306,8 @@ fn a_block_that_violates_a_checkpoint_is_rejected_not_fatal() {
 }
 
 /// Every rule parameter by its constant name.
-const RULE_PARAMETER_NAMES: [&str; 14] = [
+const RULE_PARAMETER_NAMES: [&str; 15] = [
+    "DIFFICULTY_ADJUST_INTERVAL",
     "MAX_UNCLES_PER_BLOCK",
     "MAX_UNCLE_DEPTH",
     "SUBSIDY_HALVING_INTERVAL",
@@ -354,6 +354,7 @@ fn rule_parameters_do_not_change_the_genesis_or_the_consensus_fingerprint() {
             subsidy_halving_interval: 1_000_000,
             max_uncles_per_block: 1,
             max_uncle_depth: 3,
+            retarget_interval: 1_200,
         },
     }];
     for net in NETWORKS {
@@ -527,7 +528,6 @@ fn signature_parameters_are_part_of_the_genesis_and_the_fingerprint() {
         assert_eq!(p.secret_key_size, ed25519::SECRET_KEY_SIZE);
         assert_eq!(p.signature_size, ed25519::SIGNATURE_SIZE);
         assert_eq!(p.pow_target_spacing_secs, 15);
-        assert_eq!(p.difficulty_adjust_interval, spec::DIFFICULTY_ADJUST_INTERVAL);
         assert_eq!(p.pow_limit, consensus::pow::pow_limit_for(net));
         assert_eq!(p.bech32_hrp, xepay::blockchain::bech32_hrp_for(net));
     }
@@ -544,7 +544,6 @@ fn signature_parameters_are_part_of_the_genesis_and_the_fingerprint() {
         "pow_limit_for",
         "bech32_hrp_for",
         "POW_TARGET_SPACING_SECS",
-        "DIFFICULTY_ADJUST_INTERVAL",
         "expected_genesis_nonce",
         "roots.transaction_root",
         "roots.receipt_root",
@@ -717,4 +716,14 @@ fn a_changed_genesis_leaves_old_checkpoints_pointing_nowhere_without_a_panic() {
     assert!(checkpoint::reorg_allowed_in(&[], 0, u64::MAX));
     let _ = checkpoint::locked_height(u64::MAX);
     let _ = checkpoint::reorg_allowed(0, u64::MAX);
+}
+
+// Changing the retarget interval is a rule change: the genesis commitment does
+// not move, the rules fingerprint does.
+#[test]
+fn retarget_interval_is_not_part_of_the_genesis() {
+    let changed = RuleSet { retarget_interval: 1_200, ..rules::BASE_RULES };
+    let a = [RuleEra { activation_height: 10, rules: rules::BASE_RULES }];
+    let b = [RuleEra { activation_height: 10, rules: changed }];
+    assert_ne!(rules::schedule_fingerprint_in(&a), rules::schedule_fingerprint_in(&b));
 }

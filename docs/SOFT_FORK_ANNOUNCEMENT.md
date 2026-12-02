@@ -8,7 +8,7 @@ a soft fork: it is a new network and is out of scope here (see `docs/GENESIS_AND
 
 `MAX_TX_PER_BLOCK`, `COINBASE_MATURITY`, `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`,
 `MAX_INPUTS_PER_TX`, `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `MINER_CONFIRMATION_WINDOW`, `SUBSIDY_HALVING_INTERVAL`,
-`MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH` and the soft fork deployments.
+`MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH`, `DIFFICULTY_ADJUST_INTERVAL` and the soft fork deployments.
 `UNCLE_REWARD_DIVISOR` is NOT on this list: it shapes the emission and is a genesis parameter.
 
 ## Announcement template

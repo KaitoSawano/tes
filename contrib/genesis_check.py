@@ -105,7 +105,7 @@ POW_LIMIT = {
 HRP = {"main": "xepay", "test": "xtes", "regtest": "xreg"}
 MAGIC_HEX = {"main": "58455041", "test": "58544553", "regtest": "58524547"}
 PK_SIZE, SK_SIZE, SIG_SIZE, AUTH_SIZE = 32, 32, 64, 20
-SPACING_SECS, ADJUST_INTERVAL = 15, 2_400
+SPACING_SECS = 15  # the difficulty adjust interval is a RULE parameter: not in the genesis
 UNCLE_DIVISOR = 32
 
 def probe(net):
@@ -137,7 +137,7 @@ def build(net, sig_algo, script):
     commit = sha3_hex("|".join(str(x) for x in [
         TAG, net, SPEC["hash_algo"], sig_algo, PK_SIZE, SK_SIZE, SIG_SIZE, TX_PUBKEY_FORMAT, probe_txid, probe_sign,
         SPEC["decimals"], SPEC["ald"], SPEC["max_supply_xepc"], SPEC["max_supply"], SPEC["init_reward"],
-        SPEC["num"], SPEC["den"], UNCLE_DIVISOR, SPACING_SECS, ADJUST_INTERVAL, POW_LIMIT[net], HRP[net],
+        SPEC["num"], SPEC["den"], UNCLE_DIVISOR, SPACING_SECS, POW_LIMIT[net], HRP[net],
         MESSAGE, SECRET, n["ts"], script, n["nbits"],
         merkle_root, tx_root, receipt_root, state_root]).encode())
     size = len(script) + len(merkle_root) + len(commit) + sum(len(i) for i in ids) + 256

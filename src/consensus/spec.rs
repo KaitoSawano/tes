@@ -9,10 +9,10 @@
 //! * FATAL (genesis) parameters: `HASH_ALGO`, `SIGNATURE_ALGO`, `DECIMALS`,
 //!   `ALD_PER_XEPC`, `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD`,
 //!   `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `POW_TARGET_SPACING_SECS`,
-//!   `DIFFICULTY_ADJUST_INTERVAL`, the genesis timestamp and nbits of every
+//!   the genesis timestamp and nbits of every
 //!   network. They are committed in the genesis hash (`consensus::genesis`).
 //! * RULE parameters: `SUBSIDY_HALVING_INTERVAL` and
-//!   `MINER_CONFIRMATION_WINDOW`. They are the BASE values of the rule set
+//!   `MINER_CONFIRMATION_WINDOW`, and `DIFFICULTY_ADJUST_INTERVAL`. They are the BASE values of the rule set
 //!   (`consensus::rules::BASE_RULES`), never enter the genesis hash, and change
 //!   through an activation height only.
 
@@ -191,16 +191,22 @@ pub const UNCLE_REWARD_DIVISOR: u64 = 32;
 // a 10% reduction and integer rounding the reward reaches 0 Aldian by itself,
 // after about 185 eras, and stays 0.
 
-// NOTE: DIFFICULTY_ADJUST_INTERVAL must be declared before
-// POW_TARGET_TIMESPAN_SECS because the latter depends on the former.
-// The difficulty is adjusted every 10 hours: 2,400 blocks at the 15 second target.
-pub const DIFFICULTY_ADJUST_INTERVAL: u64 = 2_400;
+// Block time: a FATAL (genesis) parameter.
 pub const POW_TARGET_SPACING_SECS: u64 = 15;
 
-/// From the Xephash activation the difficulty is re-evaluated every 10 hours.
-pub const RETARGET_TIMESPAN_SECS: u64 = 10 * 3600;
-/// Blocks per retarget window at the 15 second target spacing (2,400 blocks).
-pub const RETARGET_INTERVAL_BLOCKS: u64 = RETARGET_TIMESPAN_SECS / POW_TARGET_SPACING_SECS;
+// NOTE: DIFFICULTY_ADJUST_INTERVAL must be declared before
+// POW_TARGET_TIMESPAN_SECS because the latter depends on the former.
+// RULE parameter (NOT part of the genesis hash): the BASE number of blocks
+// between two difficulty adjustments, 2,400 blocks = 10 hours at the 15 second
+// target. A later value is scheduled with an activation height in
+// `rules::RuleSet::retarget_interval`; a node that uses another interval than
+// the rest of the network rejects their blocks and is cut off from the chain.
+pub const DIFFICULTY_ADJUST_INTERVAL: u64 = 2_400;
+
+/// Base retarget window in seconds (10 hours).
+pub const RETARGET_TIMESPAN_SECS: u64 = DIFFICULTY_ADJUST_INTERVAL * POW_TARGET_SPACING_SECS;
+/// Base retarget window in blocks (2,400 blocks).
+pub const RETARGET_INTERVAL_BLOCKS: u64 = DIFFICULTY_ADJUST_INTERVAL;
 pub const POW_TARGET_TIMESPAN_SECS: u64 =
     DIFFICULTY_ADJUST_INTERVAL * POW_TARGET_SPACING_SECS;
 // RULE parameter: base value only, it does not influence the genesis hash.

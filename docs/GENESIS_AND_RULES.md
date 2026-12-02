@@ -26,7 +26,7 @@ They define block 0 and are the ONLY inputs of the genesis hash. All of them are
 | Signatures | `SIGNATURE_ALGO` ("Ed25519"), `PUBLIC_KEY_SIZE`, `SECRET_KEY_SIZE`, `SIGNATURE_SIZE` |
 | Transaction key encoding | `TX_PUBKEY_FORMAT` plus two probe digests (see below) |
 | Supply | `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD(_XEPC)`, `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `UNCLE_REWARD_DIVISOR`, `DECIMALS`, `ALD_PER_XEPC` |
-| Time and work | `POW_TARGET_SPACING_SECS` (15), `DIFFICULTY_ADJUST_INTERVAL`, `POW_LIMIT` |
+| Time and work | `POW_TARGET_SPACING_SECS` (15), `POW_LIMIT` |
 | Addresses | Bech32 prefix of the network (`BECH32_HRP_MAIN/TEST/REGTEST`) |
 
 **Header roots.** `Block` has `state_root`, `transaction_root` and `receipt_root` next to `merkle_root`.

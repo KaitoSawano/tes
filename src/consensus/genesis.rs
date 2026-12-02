@@ -15,8 +15,8 @@
 //! hash algorithm; signature algorithm and the public key, secret key and
 //! signature sizes; the encoding of the transaction public key (txid and
 //! signing hash); supply economics (max supply, initial reward, reward
-//! reduction, decimals, units per coin); block time and difficulty adjust
-//! interval; proof-of-work limit; Bech32 prefix.
+//! reduction, decimals, units per coin); block time;
+//! proof-of-work limit; Bech32 prefix.
 //!
 //! Rule parameters (block size, maturity, note and message length, block
 //! version, input and output counts, confirmation window, reward era length and
@@ -68,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "000004976010033899341cff6f46fd1e3c3819da042baee4eae30a385b343e58";
+    "00000f02b39d7bfce91e051ded6f55d66460ded039693f1057af0b64e420507b";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -78,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 846638;
+pub const EXPECTED_GENESIS_NONCE: u64 = 1404039;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -89,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "000009d38185bd3b9b7d651fbd98164930a5d21b9b44bd130f1d9c9f7e882430";
+    "000000893a8c2c2515e08cc6cff1cde7c840817867b1fd625e10d744a0b0c60e";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -99,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 1086827;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 232617;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -110,7 +110,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "54facab75a69f35bdcd39e371030263f1aab423c6e06c6a1f5c90b69f79fa741";
+    "038ce35e3efd5996c87a2a08bac7a7cef58c16214376fb8965975ff2eac93ebc";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -316,8 +316,6 @@ pub struct GenesisParams {
     pub uncle_reward_divisor: u64,
     /// Block time in seconds (15).
     pub pow_target_spacing_secs: u64,
-    /// Blocks per difficulty adjustment.
-    pub difficulty_adjust_interval: u64,
     /// Proof-of-work limit (the easiest allowed target) of the network.
     pub pow_limit: String,
     /// Bech32 human readable prefix of the network.
@@ -355,7 +353,6 @@ impl GenesisParams {
             reward_reduction_denominator: spec::REWARD_REDUCTION_DENOMINATOR,
             uncle_reward_divisor: spec::UNCLE_REWARD_DIVISOR,
             pow_target_spacing_secs: spec::POW_TARGET_SPACING_SECS,
-            difficulty_adjust_interval: spec::DIFFICULTY_ADJUST_INTERVAL,
             pow_limit: crate::consensus::pow::pow_limit_for(network).to_string(),
             bech32_hrp: crate::blockchain::bech32_hrp_for(network).to_string(),
             message: GENESIS_MESSAGE.to_string(),
@@ -408,7 +405,6 @@ impl GenesisParams {
             self.reward_reduction_denominator.to_string(),
             self.uncle_reward_divisor.to_string(),
             self.pow_target_spacing_secs.to_string(),
-            self.difficulty_adjust_interval.to_string(),
             self.pow_limit.clone(),
             self.bech32_hrp.clone(),
             self.message.clone(),

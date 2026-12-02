@@ -1380,10 +1380,13 @@ impl Blockchain {
     /// Recompute `self.nbits` purely from the chain (idempotent): correct
     /// after every block, after a restart and after a reorg.
     ///
-    /// * Before the Xephash activation: legacy schedule (long interval).
+    /// * Before the Xephash activation: retargeted every `retarget_interval`
+    ///   blocks (2,400 blocks = 10 hours), counted from block 0.
     /// * From the activation: the difficulty restarts at
-    ///   `rules::xephash_start_nbits()` and is retargeted every 10 hours
-    ///   (`RETARGET_INTERVAL_BLOCKS` blocks, counted from the activation).
+    ///   `rules::xephash_start_nbits()` and is retargeted every `retarget_interval`
+    ///   blocks, counted from the activation.
+    /// * `retarget_interval` is a scheduled RULE parameter (not in the genesis
+    ///   hash); a change counts from its own activation height.
     ///
     /// Every block carries the difficulty it was mined with, so the difficulty
     /// of the next block follows from the tip alone: unchanged, restarted at
@@ -1408,20 +1411,16 @@ impl Blockchain {
             rules::xephash_start_nbits()
         } else if !rules::retarget_after(tip) {
             tip_nbits
-        } else if tip >= activation {
-            // Xephash schedule: one retarget every 10 hours.
-            self.retarget_window(
-                tip,
-                spec::RETARGET_INTERVAL_BLOCKS,
-                spec::RETARGET_TIMESPAN_SECS,
-                tip_nbits,
-            )
         } else {
-            // Legacy schedule (before the Xephash activation), also every 10 hours.
+            // The window is the retarget interval of the segment `tip` is in
+            // (see `rules::retarget_segment_in`), and its target time is that
+            // many block times. The same rule applies before and after the
+            // Xephash activation; only the start of the segment differs.
+            let interval = rules::retarget_interval_at(tip);
             self.retarget_window(
                 tip,
-                spec::DIFFICULTY_ADJUST_INTERVAL,
-                spec::POW_TARGET_TIMESPAN_SECS,
+                interval,
+                interval.saturating_mul(spec::POW_TARGET_SPACING_SECS),
                 tip_nbits,
             )
         };

@@ -243,3 +243,26 @@ fn genesis_of_a_fresh_chain_matches_the_network_genesis() {
         assert!(checkpoint::verify_chain(&chain.chain).is_ok());
     });
 }
+
+// The retarget interval is a RULE parameter: a scheduled change starts a new
+// segment at its activation height and never re-measures the past.
+#[test]
+fn retarget_interval_change_starts_a_new_segment() {
+    use xepay::consensus::rules::{self as r, RuleEra};
+    let base = r::BASE_RULES.retarget_interval;
+    let schedule = [RuleEra {
+        activation_height: 10_000,
+        rules: r::RuleSet { retarget_interval: 1_000, ..r::BASE_RULES },
+    }];
+    let xa = 0; // Xephash active from the start in this model.
+    // Before the activation the base interval applies.
+    assert_eq!(r::retarget_segment_in(&schedule, xa, 9_999), (0, base));
+    // From the activation the new interval applies and counts from that height.
+    assert_eq!(r::retarget_segment_in(&schedule, xa, 10_000), (10_000, 1_000));
+    assert!(!r::retarget_after_in(&schedule, xa, 10_000)); // No retarget at the activation block.
+    assert!(!r::retarget_after_in(&schedule, xa, 10_999));
+    assert!(r::retarget_after_in(&schedule, xa, 11_000));
+    assert!(r::retarget_after_in(&schedule, xa, 12_000));
+    // Old heights keep their old answers.
+    assert!(r::retarget_after_in(&schedule, xa, base));
+}

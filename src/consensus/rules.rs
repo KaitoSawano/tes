@@ -10,7 +10,7 @@
 //! The rule parameters are: `MAX_TX_PER_BLOCK`, `COINBASE_MATURITY`,
 //! `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`, `MAX_INPUTS_PER_TX`,
 //! `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`,
-//! `MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH`,
+//! `MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH`, `DIFFICULTY_ADJUST_INTERVAL`,
 //! the soft fork deployments, and `SUBSIDY_HALVING_INTERVAL`.
 
 // The number of blocks a coinbase reward must mature before it can be spent.
@@ -113,6 +113,12 @@ pub struct RuleSet {
     /// Maximum distance in blocks between an uncle and the block that
     /// includes it (the uncle must be at most this many generations back).
     pub max_uncle_depth: u64,
+    /// Blocks between two difficulty adjustments. The window of an adjustment
+    /// is this many blocks and the target time of the window is this many
+    /// block times. The interval of a window counts from the start of its
+    /// segment (genesis, the Xephash activation, or the activation of a
+    /// schedule entry), so a change never re-measures the past.
+    pub retarget_interval: u64,
 }
 
 /// The base rules, valid from block 1 until the first era.
@@ -129,6 +135,7 @@ pub const BASE_RULES: RuleSet = RuleSet {
     subsidy_halving_interval: crate::consensus::spec::SUBSIDY_HALVING_INTERVAL,
     max_uncles_per_block: MAX_UNCLES_PER_BLOCK,
     max_uncle_depth: MAX_UNCLE_DEPTH,
+    retarget_interval: crate::consensus::spec::DIFFICULTY_ADJUST_INTERVAL,
 };
 
 /// A rule change that takes effect at `activation_height`.
@@ -344,6 +351,7 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             || r.miner_confirmation_window == 0
             || r.subsidy_halving_interval == 0
             || (r.max_uncles_per_block > 0 && r.max_uncle_depth == 0)
+            || r.retarget_interval == 0
         {
             return Err(format!("rule era at {} has an unusable value", era.activation_height));
         }
@@ -364,7 +372,7 @@ pub fn validate_schedule() -> Result<(), String> {
 pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
     let text = |r: &RuleSet| {
         format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             r.max_tx_per_block,
             r.coinbase_maturity,
             r.max_note_len,
@@ -376,7 +384,8 @@ pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
             r.miner_confirmation_window,
             r.subsidy_halving_interval,
             r.max_uncles_per_block,
-            r.max_uncle_depth
+            r.max_uncle_depth,
+            r.retarget_interval
         )
     };
     let mut parts: Vec<String> = vec![format!("base:{}", text(&BASE_RULES))];
@@ -480,12 +489,40 @@ pub fn retarget_after(height: u64) -> bool {
     if spec::current_network() == Network::Regtest || height == 0 {
         return false; // regtest never retargets
     }
-    let activation = xephash_activation_height();
-    if height >= activation {
-        height > activation && (height - activation) % spec::RETARGET_INTERVAL_BLOCKS == 0
-    } else {
-        height % spec::DIFFICULTY_ADJUST_INTERVAL == 0
+    retarget_after_in(rule_schedule(), xephash_activation_height(), height)
+}
+
+/// The retarget segment that contains `height`: `(start, interval)`. A segment
+/// starts at block 0, at the Xephash activation (the difficulty restarts there)
+/// or at the activation of a schedule entry, whichever of these is the latest
+/// one at or below `height`; its interval is the `retarget_interval` of the
+/// rules in force there. Adjustments fall on `start + k * interval` (k >= 1).
+pub fn retarget_segment_in(schedule: &[RuleEra], xephash_activation: u64, height: u64) -> (u64, u64) {
+    let mut start: u64 = if height >= xephash_activation { xephash_activation } else { 0 };
+    let mut interval = BASE_RULES.retarget_interval;
+    for era in schedule {
+        if era.activation_height > height {
+            break;
+        }
+        // An entry that activated before the segment anchor (for example before
+        // the Xephash restart) only sets the interval, it cannot move the start back.
+        interval = era.rules.retarget_interval;
+        if era.activation_height > start {
+            start = era.activation_height;
+        }
     }
+    (start, interval.max(1))
+}
+
+/// `retarget_after` for an explicit schedule and Xephash activation height.
+pub fn retarget_after_in(schedule: &[RuleEra], xephash_activation: u64, height: u64) -> bool {
+    let (start, interval) = retarget_segment_in(schedule, xephash_activation, height);
+    height > start && (height - start) % interval == 0
+}
+
+/// Blocks per difficulty adjustment in force at `height` (what `getblockchaininfo` shows).
+pub fn retarget_interval_at(height: u64) -> u64 {
+    retarget_segment_in(rule_schedule(), xephash_activation_height(), height).1
 }
 
 /// True when block `height + 1` may legitimately have a different `nbits`

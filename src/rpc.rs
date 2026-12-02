@@ -665,7 +665,7 @@ impl RpcHandler {
             "pow_target_spacing_secs": consensus::pow_target_spacing_secs(),
             "pow_target_timespan_secs": consensus::pow_target_timespan_secs(),
             "miner_confirmation_window": consensus::miner_confirmation_window(),
-            "difficulty_adjust_interval": consensus::difficulty_adjust_interval(),
+            "difficulty_adjust_interval": crate::consensus::rules::retarget_interval_at(c.height() + 1),
             "mempool_len": c.mempool.len(),
             "mempool_size_bytes": c.mempool_size_bytes(),
             "min_relay_fee_per_byte": blockchain::MIN_RELAY_FEE_PER_BYTE,
@@ -755,12 +755,10 @@ impl RpcHandler {
             "subsidy_halving_interval": consensus::subsidy_halving_interval(),
             "blocks_until_halving": c.blocks_until_halving(),
             // Interval that applies to the next block (2,400 blocks = 10 hours).
-            "difficulty_adjust_interval": if crate::consensus::rules::xephash_active(c.height() + 1) {
-                crate::consensus::spec::RETARGET_INTERVAL_BLOCKS
-            } else {
-                consensus::difficulty_adjust_interval()
-            },
-            "retarget_timespan_hours": crate::consensus::spec::RETARGET_TIMESPAN_SECS / 3600,
+            "difficulty_adjust_interval": crate::consensus::rules::retarget_interval_at(c.height() + 1),
+            "retarget_timespan_hours": crate::consensus::rules::retarget_interval_at(c.height() + 1)
+                * crate::consensus::spec::POW_TARGET_SPACING_SECS
+                / 3600,
             "pow_algorithm": if crate::consensus::rules::xephash_active(c.height() + 1) {
                 "xephash"
             } else {
