@@ -22,8 +22,8 @@ MESSAGE = "XEPAY Genesis - 2026"
 SECRET = "ID Today 1/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code"
 TAG_OLD = "xepay-genesis-v1"
 NETS = {
-  "main":    dict(ts=1796119200000, nbits=0x1e0ffff0, mined_at="2026-12-01 10:00:00"),
-  "test":    dict(ts=1796122800000, nbits=0x1e0ffff0, mined_at="2026-12-01 11:00:00"),
+  "main":    dict(ts=1796119200000, nbits=0x1d0ffff0, mined_at="2026-12-01 10:00:00"),
+  "test":    dict(ts=1796122800000, nbits=0x1d0ffff0, mined_at="2026-12-01 11:00:00"),
   "regtest": dict(ts=1796126400000, nbits=0x207fffff, mined_at="2026-12-01 12:00:00"),
 }
 
@@ -98,14 +98,14 @@ OLD_PINNED = {  # values pinned before the genesis/rule separation (old commitme
 TAG = "xepay-genesis"
 TX_PUBKEY_FORMAT = "txid=raw-bytes;signing=lowercase-hex"
 POW_LIMIT = {
-  "main": "00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-  "test": "00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "main": "0000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "test": "0000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
   "regtest": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 }
 HRP = {"main": "xepay", "test": "xtes", "regtest": "xreg"}
 MAGIC_HEX = {"main": "58455041", "test": "58544553", "regtest": "58524547"}
 PK_SIZE, SK_SIZE, SIG_SIZE, AUTH_SIZE = 32, 32, 64, 20
-SPACING_SECS = 15  # the difficulty adjust interval is a RULE parameter: not in the genesis
+# The block time and the difficulty adjust interval are RULE parameters: not in the genesis.
 UNCLE_DIVISOR = 32
 
 def probe(net):
@@ -137,7 +137,7 @@ def build(net, sig_algo, script):
     commit = sha3_hex("|".join(str(x) for x in [
         TAG, net, SPEC["hash_algo"], sig_algo, PK_SIZE, SK_SIZE, SIG_SIZE, TX_PUBKEY_FORMAT, probe_txid, probe_sign,
         SPEC["decimals"], SPEC["ald"], SPEC["max_supply_xepc"], SPEC["max_supply"], SPEC["init_reward"],
-        SPEC["num"], SPEC["den"], UNCLE_DIVISOR, SPACING_SECS, POW_LIMIT[net], HRP[net],
+        SPEC["num"], SPEC["den"], UNCLE_DIVISOR, POW_LIMIT[net], HRP[net],
         MESSAGE, SECRET, n["ts"], script, n["nbits"],
         merkle_root, tx_root, receipt_root, state_root]).encode())
     size = len(script) + len(merkle_root) + len(commit) + sum(len(i) for i in ids) + 256

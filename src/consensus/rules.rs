@@ -11,6 +11,7 @@
 //! `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`, `MAX_INPUTS_PER_TX`,
 //! `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`,
 //! `MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH`, `DIFFICULTY_ADJUST_INTERVAL`,
+//! `POW_TARGET_SPACING_SECS`,
 //! the soft fork deployments, and `SUBSIDY_HALVING_INTERVAL`.
 
 // The number of blocks a coinbase reward must mature before it can be spent.
@@ -119,6 +120,12 @@ pub struct RuleSet {
     /// segment (genesis, the Xephash activation, or the activation of a
     /// schedule entry), so a change never re-measures the past.
     pub retarget_interval: u64,
+    /// Target block time in seconds. It sets the target time of a difficulty
+    /// window (`retarget_interval * target_spacing_secs`). A change starts a new
+    /// retarget segment at its activation height, so the past is never
+    /// re-measured. A node that uses another value than the rest of the network
+    /// rejects their blocks at the next adjustment and is cut off from the chain.
+    pub target_spacing_secs: u64,
 }
 
 /// The base rules, valid from block 1 until the first era.
@@ -136,6 +143,7 @@ pub const BASE_RULES: RuleSet = RuleSet {
     max_uncles_per_block: MAX_UNCLES_PER_BLOCK,
     max_uncle_depth: MAX_UNCLE_DEPTH,
     retarget_interval: crate::consensus::spec::DIFFICULTY_ADJUST_INTERVAL,
+    target_spacing_secs: crate::consensus::spec::POW_TARGET_SPACING_SECS,
 };
 
 /// A rule change that takes effect at `activation_height`.
@@ -352,6 +360,7 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             || r.subsidy_halving_interval == 0
             || (r.max_uncles_per_block > 0 && r.max_uncle_depth == 0)
             || r.retarget_interval == 0
+            || r.target_spacing_secs == 0
         {
             return Err(format!("rule era at {} has an unusable value", era.activation_height));
         }
@@ -372,7 +381,7 @@ pub fn validate_schedule() -> Result<(), String> {
 pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
     let text = |r: &RuleSet| {
         format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             r.max_tx_per_block,
             r.coinbase_maturity,
             r.max_note_len,
@@ -385,7 +394,8 @@ pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
             r.subsidy_halving_interval,
             r.max_uncles_per_block,
             r.max_uncle_depth,
-            r.retarget_interval
+            r.retarget_interval,
+            r.target_spacing_secs
         )
     };
     let mut parts: Vec<String> = vec![format!("base:{}", text(&BASE_RULES))];
@@ -518,6 +528,16 @@ pub fn retarget_segment_in(schedule: &[RuleEra], xephash_activation: u64, height
 pub fn retarget_after_in(schedule: &[RuleEra], xephash_activation: u64, height: u64) -> bool {
     let (start, interval) = retarget_segment_in(schedule, xephash_activation, height);
     height > start && (height - start) % interval == 0
+}
+
+/// Target block time in seconds in force at `height`.
+pub fn target_spacing_in(schedule: &[RuleEra], height: u64) -> u64 {
+    rules_in(schedule, height).target_spacing_secs
+}
+
+/// Target block time in seconds in force at `height` on the running network.
+pub fn target_spacing_at(height: u64) -> u64 {
+    target_spacing_in(rule_schedule(), height)
 }
 
 /// Blocks per difficulty adjustment in force at `height` (what `getblockchaininfo` shows).

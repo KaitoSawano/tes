@@ -99,7 +99,7 @@ An address is derived from the SHA3-256 hash of the Ed25519 public key number 0 
 * **From `XEPHASH_ACTIVATION_*`:** Xephash v1 (memory-hard, see `XEPHASH.md`). Mainnet cache 4 MiB, dataset 128 MiB, epoch 30,000 blocks.
 * **Difficulty before the activation:** the legacy schedule (interval 69,120 blocks).
 * **Difficulty from the activation:** it restarts at a fixed value and is retargeted every **10 hours = 2,400 blocks**; the change is clamped to 0.25x .. 4x per window and never easier than the proof-of-work limit.
-* Compact `nbits` format; genesis `nbits` 0x1e0ffff0 (mainnet and testnet), 0x207fffff (regtest).
+* Compact `nbits` format; genesis `nbits` 0x1d0ffff0 (mainnet and testnet; proof-of-work limit `0000000fff…f`, 7 leading zero hex digits), 0x207fffff (regtest).
 
 ## 6b. Uncle blocks
 
@@ -160,9 +160,9 @@ Genesis (message `XEPAY Genesis - 2026`; Ed25519 signatures, see `docs/HARD_FORK
 
 | Network | Timestamp (UTC) | Hash |
 |---|---|---|
-| Mainnet | 2026-12-01 10:00:00 | `00000957514c2518bd0179488980dcc979be4f883141b2b24b2a52933586b781` |
-| Testnet | 2026-12-01 11:00:00 | `00000dba0082c22789c52a759b962c0e62060cd053979f9bfaeaeb73f1209c2b` |
-| Regtest | 2026-12-01 12:00:00 | `64170e4bd0a468b31dd1a81ca1f082a1a909293e7a1d09f129350f98c007a0e2` |
+| Mainnet | 2026-12-01 10:00:00 | `0000000f8dc7cd6dc3105c139b5c237cfad5e53077e25680e8cd988c5c61c3c2` |
+| Testnet | 2026-12-01 11:00:00 | `000000002491fb7dd8280c045fef45ccfd884608febf03348a6769f5e7cc0091` |
+| Regtest | 2026-12-01 12:00:00 | `53c0514687322639fc5862f26f12c3219872bbb5b645be0827cfc9c23e4d8f5c` |
 
 The genesis block is immutable and depends on genesis parameters only (see
 `GENESIS_AND_RULES.md`). The node mines it at start and refuses to run if it does not

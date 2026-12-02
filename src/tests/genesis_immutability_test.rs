@@ -73,7 +73,6 @@ fn every_genesis_parameter_changes_the_genesis_hash() {
         add("transaction public key format", &|p| p.tx_pubkey_format.push('x'));
         add("txid probe (public key encoding in the txid)", &|p| p.tx_txid_probe.push('x'));
         add("signing probe (public key encoding in the signing hash)", &|p| p.tx_signing_probe.push('x'));
-        add("block time", &|p| p.pow_target_spacing_secs += 1);
         add("proof-of-work limit", &|p| p.pow_limit.push('x'));
         add("bech32 prefix", &|p| p.bech32_hrp.push('x'));
         add("message", &|p| p.message.push('x'));
@@ -111,7 +110,6 @@ fn genesis_params_list_has_no_rule_parameter() {
         reward_reduction_numerator: _,
         reward_reduction_denominator: _,
         uncle_reward_divisor: _,
-        pow_target_spacing_secs: _,
         pow_limit: _,
         bech32_hrp: _,
         message: _,
@@ -185,6 +183,7 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
             max_uncles_per_block: 1,
             max_uncle_depth: 3,
             retarget_interval: 1_200,
+            target_spacing_secs: 20,
         },
     }];
     assert!(rules::validate_schedule_in(&schedule).is_ok());
@@ -306,8 +305,9 @@ fn a_block_that_violates_a_checkpoint_is_rejected_not_fatal() {
 }
 
 /// Every rule parameter by its constant name.
-const RULE_PARAMETER_NAMES: [&str; 15] = [
+const RULE_PARAMETER_NAMES: [&str; 16] = [
     "DIFFICULTY_ADJUST_INTERVAL",
+    "POW_TARGET_SPACING_SECS",
     "MAX_UNCLES_PER_BLOCK",
     "MAX_UNCLE_DEPTH",
     "SUBSIDY_HALVING_INTERVAL",
@@ -355,6 +355,7 @@ fn rule_parameters_do_not_change_the_genesis_or_the_consensus_fingerprint() {
             max_uncles_per_block: 1,
             max_uncle_depth: 3,
             retarget_interval: 1_200,
+            target_spacing_secs: 20,
         },
     }];
     for net in NETWORKS {
@@ -527,7 +528,6 @@ fn signature_parameters_are_part_of_the_genesis_and_the_fingerprint() {
         assert_eq!(p.public_key_size, ed25519::PUBLIC_KEY_SIZE);
         assert_eq!(p.secret_key_size, ed25519::SECRET_KEY_SIZE);
         assert_eq!(p.signature_size, ed25519::SIGNATURE_SIZE);
-        assert_eq!(p.pow_target_spacing_secs, 15);
         assert_eq!(p.pow_limit, consensus::pow::pow_limit_for(net));
         assert_eq!(p.bech32_hrp, xepay::blockchain::bech32_hrp_for(net));
     }
@@ -543,7 +543,6 @@ fn signature_parameters_are_part_of_the_genesis_and_the_fingerprint() {
         "format_probe",
         "pow_limit_for",
         "bech32_hrp_for",
-        "POW_TARGET_SPACING_SECS",
         "expected_genesis_nonce",
         "roots.transaction_root",
         "roots.receipt_root",
@@ -726,4 +725,22 @@ fn retarget_interval_is_not_part_of_the_genesis() {
     let a = [RuleEra { activation_height: 10, rules: rules::BASE_RULES }];
     let b = [RuleEra { activation_height: 10, rules: changed }];
     assert_ne!(rules::schedule_fingerprint_in(&a), rules::schedule_fingerprint_in(&b));
+}
+
+// The block time is a rule parameter: scheduling another value leaves the
+// genesis commitment alone and changes the rules fingerprint.
+#[test]
+fn target_spacing_is_not_part_of_the_genesis() {
+    let before: Vec<String> = NETWORKS.iter().map(|n| genesis::genesis_commitment_for(*n)).collect();
+    let changed = RuleSet { target_spacing_secs: 10, ..rules::BASE_RULES };
+    let a = [RuleEra { activation_height: 10, rules: rules::BASE_RULES }];
+    let b = [RuleEra { activation_height: 10, rules: changed }];
+    assert!(rules::validate_schedule_in(&b).is_ok());
+    assert_ne!(rules::schedule_fingerprint_in(&a), rules::schedule_fingerprint_in(&b));
+    assert_eq!(rules::target_spacing_in(&b, 9), spec::POW_TARGET_SPACING_SECS);
+    assert_eq!(rules::target_spacing_in(&b, 10), 10);
+    let after: Vec<String> = NETWORKS.iter().map(|n| genesis::genesis_commitment_for(*n)).collect();
+    assert_eq!(before, after);
+    let zero = RuleSet { target_spacing_secs: 0, ..rules::BASE_RULES };
+    assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 5, rules: zero }]).is_err());
 }

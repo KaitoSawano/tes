@@ -15,7 +15,7 @@
 //! hash algorithm; signature algorithm and the public key, secret key and
 //! signature sizes; the encoding of the transaction public key (txid and
 //! signing hash); supply economics (max supply, initial reward, reward
-//! reduction, decimals, units per coin); block time;
+//! reduction, decimals, units per coin);
 //! proof-of-work limit; Bech32 prefix.
 //!
 //! Rule parameters (block size, maturity, note and message length, block
@@ -68,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1796119200000;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "00000957514c2518bd0179488980dcc979be4f883141b2b24b2a52933586b781";
+    "0000000f8dc7cd6dc3105c139b5c237cfad5e53077e25680e8cd988c5c61c3c2";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -78,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1796119200000;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 528605;
+pub const EXPECTED_GENESIS_NONCE: u64 = 525680944;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -89,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1796122800000;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "00000dba0082c22789c52a759b962c0e62060cd053979f9bfaeaeb73f1209c2b";
+    "000000002491fb7dd8280c045fef45ccfd884608febf03348a6769f5e7cc0091";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -99,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1796122800000;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 3189462;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 89965545;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
@@ -110,7 +110,7 @@ pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1796126400000;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "64170e4bd0a468b31dd1a81ca1f082a1a909293e7a1d09f129350f98c007a0e2";
+    "53c0514687322639fc5862f26f12c3219872bbb5b645be0827cfc9c23e4d8f5c";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -233,7 +233,7 @@ pub const GENESIS_MINED_FOR: &str = "GENESIS";
 pub const GENESIS_SIZE_PADDING: u64 = 256;
 
 /// Version tag of the genesis commitment format (signature sizes, key
-/// encoding, proof-of-work limit, Bech32 prefix, block time
+/// encoding, proof-of-work limit, Bech32 prefix
 /// and the four header roots were added; the reward era length and era count
 /// were removed because they are rule parameters).
 pub const GENESIS_COMMITMENT_TAG: &str = "xepay-genesis";
@@ -314,8 +314,6 @@ pub struct GenesisParams {
     pub reward_reduction_denominator: u64,
     /// Uncle reward divisor (the uncle miner gets 1/divisor of the subsidy).
     pub uncle_reward_divisor: u64,
-    /// Block time in seconds (15).
-    pub pow_target_spacing_secs: u64,
     /// Proof-of-work limit (the easiest allowed target) of the network.
     pub pow_limit: String,
     /// Bech32 human readable prefix of the network.
@@ -352,7 +350,6 @@ impl GenesisParams {
             reward_reduction_numerator: spec::REWARD_REDUCTION_NUMERATOR,
             reward_reduction_denominator: spec::REWARD_REDUCTION_DENOMINATOR,
             uncle_reward_divisor: spec::UNCLE_REWARD_DIVISOR,
-            pow_target_spacing_secs: spec::POW_TARGET_SPACING_SECS,
             pow_limit: crate::consensus::pow::pow_limit_for(network).to_string(),
             bech32_hrp: crate::blockchain::bech32_hrp_for(network).to_string(),
             message: GENESIS_MESSAGE.to_string(),
@@ -404,7 +401,6 @@ impl GenesisParams {
             self.reward_reduction_numerator.to_string(),
             self.reward_reduction_denominator.to_string(),
             self.uncle_reward_divisor.to_string(),
-            self.pow_target_spacing_secs.to_string(),
             self.pow_limit.clone(),
             self.bech32_hrp.clone(),
             self.message.clone(),

@@ -8,11 +8,12 @@
 //!
 //! * FATAL (genesis) parameters: `HASH_ALGO`, `SIGNATURE_ALGO`, `DECIMALS`,
 //!   `ALD_PER_XEPC`, `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD`,
-//!   `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `POW_TARGET_SPACING_SECS`,
+//!   `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`,
 //!   the genesis timestamp and nbits of every
 //!   network. They are committed in the genesis hash (`consensus::genesis`).
 //! * RULE parameters: `SUBSIDY_HALVING_INTERVAL` and
-//!   `MINER_CONFIRMATION_WINDOW`, and `DIFFICULTY_ADJUST_INTERVAL`. They are the BASE values of the rule set
+//!   `MINER_CONFIRMATION_WINDOW`, `DIFFICULTY_ADJUST_INTERVAL` and
+//!   `POW_TARGET_SPACING_SECS`. They are the BASE values of the rule set
 //!   (`consensus::rules::BASE_RULES`), never enter the genesis hash, and change
 //!   through an activation height only.
 
@@ -191,7 +192,11 @@ pub const UNCLE_REWARD_DIVISOR: u64 = 32;
 // a 10% reduction and integer rounding the reward reaches 0 Aldian by itself,
 // after about 185 eras, and stays 0.
 
-// Block time: a FATAL (genesis) parameter.
+// Block time: a RULE parameter (NOT part of the genesis hash). This is the BASE
+// value; a later value is scheduled with an activation height in
+// `rules::RuleSet::target_spacing_secs`. A node that uses another block time
+// than the rest of the network rejects their blocks at the next difficulty
+// adjustment and is cut off from the chain.
 pub const POW_TARGET_SPACING_SECS: u64 = 15;
 
 // NOTE: DIFFICULTY_ADJUST_INTERVAL must be declared before
@@ -225,7 +230,7 @@ pub const DATADIR_NAME_MAIN: &str = ".xepay";
 // HARD FORK: New genesis timestamp (2026-12-01 10:00:00 UTC).
 pub const GENESIS_TIMESTAMP_MAIN: u128 = 1796119200000;
 // Genesis difficulty (compact nbits) of the mainnet.
-pub const GENESIS_NBITS_MAIN: u32 = 0x1e0ffff0;
+pub const GENESIS_NBITS_MAIN: u32 = 0x1d0ffff0;
 
 // ----------------------------------------------------------------------
 // Testnet parameters
@@ -237,7 +242,7 @@ pub const DEFAULT_RPC_PORT_TEST: u16 = 12254;
 pub const DATADIR_NAME_TEST: &str = ".xepay-testnet";
 pub const GENESIS_TIMESTAMP_TEST: u128 = 1796122800000;
 // Genesis difficulty (compact nbits) of the testnet.
-pub const GENESIS_NBITS_TEST: u32 = 0x1e0ffff0;
+pub const GENESIS_NBITS_TEST: u32 = 0x1d0ffff0;
 
 // ----------------------------------------------------------------------
 // Regtest parameters

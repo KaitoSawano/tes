@@ -32,7 +32,7 @@ fn with_temp_datadir<F: FnOnce()>(f: F) {
 /// fork choice "longest chain". The work must now grow when the target shrinks.
 #[test]
 fn compute_work_follows_difficulty() {
-    // Mainnet genesis nbits 0x1e0ffff0: target = 0x0ffff0 * 2^(8*27).
+    // Mainnet genesis nbits 0x1d0ffff0: target = 0x0ffff0 * 2^(8*26).
     let main_work = Block::compute_work(Network::Main.genesis_nbits());
     assert!(main_work > 1, "mainnet work must be larger than 1"); // no longer clamped to 1
 

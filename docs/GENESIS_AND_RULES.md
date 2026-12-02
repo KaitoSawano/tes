@@ -26,7 +26,7 @@ They define block 0 and are the ONLY inputs of the genesis hash. All of them are
 | Signatures | `SIGNATURE_ALGO` ("Ed25519"), `PUBLIC_KEY_SIZE`, `SECRET_KEY_SIZE`, `SIGNATURE_SIZE` |
 | Transaction key encoding | `TX_PUBKEY_FORMAT` plus two probe digests (see below) |
 | Supply | `MAX_SUPPLY(_XEPC)`, `INITIAL_REWARD(_XEPC)`, `REWARD_REDUCTION_NUMERATOR/DENOMINATOR`, `UNCLE_REWARD_DIVISOR`, `DECIMALS`, `ALD_PER_XEPC` |
-| Time and work | `POW_TARGET_SPACING_SECS` (15), `POW_LIMIT` |
+| Work | `POW_LIMIT` |
 | Addresses | Bech32 prefix of the network (`BECH32_HRP_MAIN/TEST/REGTEST`) |
 
 **Header roots.** `Block` has `state_root`, `transaction_root` and `receipt_root` next to `merkle_root`.
@@ -124,7 +124,7 @@ changes, and the old checkpoints point to hashes that do not exist:
 
 * the genesis constants (hash, merkle root, nonce, state, transaction and receipt root) reproduce without mining;
 * changing each fatal parameter changes the commitment and the genesis hash (nonce, roots, key sizes, signature
-  algorithm, key encoding probes, block time, difficulty interval, proof-of-work limit, Bech32 prefix, ...);
+  algorithm, key encoding probes, proof-of-work limit, Bech32 prefix, ...);
 * `GenesisParams` has no rule field (compile-time destructuring); neither `genesis.rs`, the genesis builders of
   `block.rs` nor `consensus_fingerprint_for` name a rule parameter (source lint);
 * a schedule that changes every rule parameter, one at a time and all together, changes only the rules

@@ -1414,13 +1414,13 @@ impl Blockchain {
         } else {
             // The window is the retarget interval of the segment `tip` is in
             // (see `rules::retarget_segment_in`), and its target time is that
-            // many block times. The same rule applies before and after the
+            // many block times (the block time in force at `tip`). The same rule applies before and after the
             // Xephash activation; only the start of the segment differs.
             let interval = rules::retarget_interval_at(tip);
             self.retarget_window(
                 tip,
                 interval,
-                interval.saturating_mul(spec::POW_TARGET_SPACING_SECS),
+                interval.saturating_mul(rules::target_spacing_at(tip)),
                 tip_nbits,
             )
         };

@@ -662,8 +662,9 @@ impl RpcHandler {
             "era": c.current_era(),
             "subsidy_halving_interval": consensus::subsidy_halving_interval(),
             "blocks_until_halving": c.blocks_until_halving(),
-            "pow_target_spacing_secs": consensus::pow_target_spacing_secs(),
-            "pow_target_timespan_secs": consensus::pow_target_timespan_secs(),
+            "pow_target_spacing_secs": crate::consensus::rules::target_spacing_at(c.height() + 1),
+            "pow_target_timespan_secs": crate::consensus::rules::retarget_interval_at(c.height() + 1)
+                * crate::consensus::rules::target_spacing_at(c.height() + 1),
             "miner_confirmation_window": consensus::miner_confirmation_window(),
             "difficulty_adjust_interval": crate::consensus::rules::retarget_interval_at(c.height() + 1),
             "mempool_len": c.mempool.len(),
@@ -757,7 +758,7 @@ impl RpcHandler {
             // Interval that applies to the next block (2,400 blocks = 10 hours).
             "difficulty_adjust_interval": crate::consensus::rules::retarget_interval_at(c.height() + 1),
             "retarget_timespan_hours": crate::consensus::rules::retarget_interval_at(c.height() + 1)
-                * crate::consensus::spec::POW_TARGET_SPACING_SECS
+                * crate::consensus::rules::target_spacing_at(c.height() + 1)
                 / 3600,
             "pow_algorithm": if crate::consensus::rules::xephash_active(c.height() + 1) {
                 "xephash"

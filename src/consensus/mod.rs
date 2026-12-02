@@ -54,7 +54,6 @@ pub fn consensus_fingerprint_for(network: Network) -> String {
         spec::REWARD_REDUCTION_NUMERATOR.to_string(),
         spec::REWARD_REDUCTION_DENOMINATOR.to_string(),
         spec::UNCLE_REWARD_DIVISOR.to_string(),
-        spec::POW_TARGET_SPACING_SECS.to_string(),
         pow::pow_limit_for(network).to_string(),
         blockchain::bech32_hrp_for(network).to_string(),
         genesis::GENESIS_MESSAGE.to_string(),
