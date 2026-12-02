@@ -584,10 +584,14 @@ impl Block {
             }
         }
 
-        let b = Self::genesis_mined_for(network).unwrap_or_else(|e| {
-            eprintln!("FATAL: genesis mining failed: {}", e);
-            std::process::exit(1);
-        });
+        // The genesis block is NOT mined at start: it is built from the pinned
+        // nonce, so the start takes one hash instead of millions. The pinned
+        // hash, merkle root and timestamp below prove that the genesis
+        // parameters are unchanged; `xepay-genesis` mines a new genesis for a
+        // deliberate new network.
+        let mut b = Self::genesis_unmined_for(network);
+        b.nonce = genesis::expected_genesis_nonce_for(network);
+        b.hash = b.calculate_hash();
 
         let hash_ok = b.hash == genesis::expected_genesis_hash_for(network);
         let merkle_ok = b.merkle_root == genesis::expected_genesis_merkle_root_for(network);
@@ -613,6 +617,8 @@ impl Block {
         );
         eprintln!();
         eprintln!("pub const EXPECTED_GENESIS_NONCE: u64 = {};", b.nonce);
+        eprintln!();
+        eprintln!("(values above come from the pinned nonce; run `xepay-genesis` to mine a new genesis)");
         eprintln!();
 
         std::process::exit(1);

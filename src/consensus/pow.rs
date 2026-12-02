@@ -4,12 +4,12 @@
 
 //! Proof-of-work consensus parameters for XEPAY.
 
-/// Genesis nBits. This value is 0x1d0ffff0 (7 leading zero hex digits).
-pub const GENESIS_NBITS: u32 = 0x1d0ffff0;
+/// Genesis nBits. This value is 0x1e0ffff0 (5 leading zero hex digits).
+pub const GENESIS_NBITS: u32 = 0x1e0ffff0;
 
 /// The proof-of-work limit for Mainnet and Testnet.
-/// This value is 0000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-pub const POW_LIMIT_MAIN: &str = "0000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+/// This value is 00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+pub const POW_LIMIT_MAIN: &str = "00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
 
 /// The proof-of-work limit for Regtest.
 /// This value is very easy: 7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff

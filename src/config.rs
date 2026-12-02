@@ -7,6 +7,7 @@
 use crate::consensus::spec::{self, Network};
 use crate::datadir;
 use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, MutexGuard};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -45,7 +46,18 @@ impl Config {
         datadir::as_str(&datadir::config_path())
     }
 
+    /// The configuration file (or the defaults) with the command line
+    /// options on top: an option such as `-rpcport=` beats the file.
     pub fn load_or_default() -> Self {
+        let mut cfg = Self::load_without_overrides();
+        for (key, value) in cli_overrides().iter() {
+            cfg.apply_key(key, value);
+        }
+        cfg
+    }
+
+    /// The configuration file (or the defaults) only, without command line options.
+    pub fn load_without_overrides() -> Self {
         let path = Self::default_path();
         let data = match std::fs::read_to_string(&path) {
             Ok(d) => d,
@@ -71,34 +83,55 @@ impl Config {
             let key = key.trim();
             let value = value.trim().trim_matches('"');
 
-            match key {
-                "network" => {
-                    if let Some(n) = Network::from_name(value) {
-                        cfg.network = n;
-                        // Recompute ports from the network unless
-                        // overridden later in the file.
-                        cfg.rpc_addr = format!("127.0.0.1:{}", n.default_rpc_port());
-                        cfg.listen_addr = format!("0.0.0.0:{}", n.default_port());
-                    }
-                }
-                "rpcport" => cfg.rpc_addr = format!("127.0.0.1:{}", value),
-                "rpcbind" => cfg.rpc_addr = value.to_string(),
-                "rpcuser" => cfg.rpc_user = value.to_string(),
-                "rpcpassword" => cfg.rpc_password = value.to_string(),
-                "port" => cfg.listen_addr = format!("0.0.0.0:{}", value),
-                "listen" => cfg.listen_addr = normalize_listen_addr(value),
-                "bootstrap" => cfg.bootstrap.push(value.to_string()),
-                "addnode" => cfg.addnode.push(value.to_string()),
-                "miningaddress" => cfg.mining_address = value.to_string(),
-                "protocolversion" => {
-                    if let Ok(v) = value.parse::<u32>() {
-                        cfg.protocol_version = v;
-                    }
-                }
-                _ => {}
-            }
+            cfg.apply_key(key, value);
         }
         cfg
+    }
+
+
+    /// Apply one `key=value` setting (a line of the configuration file or a
+    /// command line option such as `-rpcport=7554`).
+    pub fn apply_key(&mut self, key: &str, value: &str) {
+        let cfg = self;
+        match key {
+            "network" => {
+                if let Some(n) = Network::from_name(value) {
+                    cfg.network = n;
+                    // Recompute ports from the network unless
+                    // overridden later in the file.
+                    cfg.rpc_addr = format!("127.0.0.1:{}", n.default_rpc_port());
+                    cfg.listen_addr = format!("0.0.0.0:{}", n.default_port());
+                }
+            }
+            // The port keeps the host that is set already (`rpcbind`).
+            "rpcport" => cfg.rpc_addr = with_port(&cfg.rpc_addr, "127.0.0.1", value),
+            "rpcbind" => {
+                // `host:port`, or a bare IP address that keeps the current port.
+                cfg.rpc_addr = match value.parse::<std::net::IpAddr>() {
+                    Ok(ip) => {
+                        let port = cfg.rpc_addr.rsplit(':').next().unwrap_or("");
+                        match ip {
+                            std::net::IpAddr::V4(_) => format!("{}:{}", ip, port),
+                            std::net::IpAddr::V6(_) => format!("[{}]:{}", ip, port),
+                        }
+                    }
+                    Err(_) => value.to_string(),
+                };
+            }
+            "rpcuser" => cfg.rpc_user = value.to_string(),
+            "rpcpassword" => cfg.rpc_password = value.to_string(),
+            "port" => cfg.listen_addr = with_port(&cfg.listen_addr, "0.0.0.0", value),
+            "listen" => cfg.listen_addr = normalize_listen_addr(value),
+            "bootstrap" => cfg.bootstrap.push(value.to_string()),
+            "addnode" => cfg.addnode.push(value.to_string()),
+            "miningaddress" => cfg.mining_address = value.to_string(),
+            "protocolversion" => {
+                if let Ok(v) = value.parse::<u32>() {
+                    cfg.protocol_version = v;
+                }
+            }
+            _ => {}
+        }
     }
 
     pub fn save_default(&self) -> std::io::Result<()> {
@@ -136,6 +169,16 @@ impl Default for Config {
     }
 }
 
+/// `addr` with its port replaced by `port` (the host is kept; `default_host`
+/// is used when `addr` has none).
+fn with_port(addr: &str, default_host: &str, port: &str) -> String {
+    let host = match addr.rsplit_once(':') {
+        Some((h, _)) if !h.is_empty() => h,
+        _ => default_host,
+    };
+    format!("{}:{}", host, port)
+}
+
 fn normalize_listen_addr(value: &str) -> String {
     if value.starts_with('/') {
         let parts: Vec<&str> = value.trim_start_matches('/').split('/').collect();
@@ -153,4 +196,45 @@ fn normalize_listen_addr(value: &str) -> String {
         return format!("0.0.0.0:{}", spec::current_network().default_port());
     }
     value.to_string()
+}
+
+// ----------------------------------------------------------------------
+// Command line options that override the configuration file
+// ----------------------------------------------------------------------
+
+static CLI_OVERRIDES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+fn cli_overrides() -> MutexGuard<'static, Vec<(String, String)>> {
+    CLI_OVERRIDES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Handle a configuration option given on the command line (`-rpcport=7554`,
+/// `--addnode=host:7555`, ...). Returns `Ok(true)` when `arg` was one of them,
+/// `Ok(false)` when it is something else, and `Err` for a bad value.
+/// Supported: `rpcport`, `rpcbind`, `rpcuser`, `rpcpassword`, `port`, `listen`,
+/// `bind` (same as `listen`), `addnode`, `bootstrap`, `miningaddress`.
+pub fn apply_cli_option(arg: &str) -> Result<bool, String> {
+    let stripped = match arg.strip_prefix("--").or_else(|| arg.strip_prefix('-')) {
+        Some(s) => s,
+        None => return Ok(false),
+    };
+    let (key, value) = match stripped.split_once('=') {
+        Some(kv) => kv,
+        None => return Ok(false),
+    };
+    let value = value.trim().trim_matches('"');
+    let key = match key {
+        "rpcport" | "rpcbind" | "rpcuser" | "rpcpassword" | "port" | "listen" | "addnode"
+        | "bootstrap" | "miningaddress" => key,
+        "bind" => "listen",
+        _ => return Ok(false),
+    };
+    if value.is_empty() {
+        return Err(format!("option -{} needs a value", key));
+    }
+    if (key == "rpcport" || key == "port") && !matches!(value.parse::<u16>(), Ok(p) if p > 0) {
+        return Err(format!("option -{}: '{}' is not a valid port (1-65535)", key, value));
+    }
+    cli_overrides().push((key.to_string(), value.to_string()));
+    Ok(true)
 }

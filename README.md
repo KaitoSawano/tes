@@ -58,8 +58,11 @@ Regtest is a private network for local development with trivial difficulty.
 ## Running
 
 ```bash
-./xepayd                # mainnet node
+./xepayd                # mainnet node (foreground)
+./xepayd -daemon        # mainnet node in the background (--daemon also works)
 ./xepayd -testnet       # testnet node
+./xepayd -datadir=/data/xepay -conf=xepay.conf -pid=xepayd.pid   # own paths (conf and pid relative to the datadir)
+./xepayd -rpcport=8554 -port=8555 -addnode=203.0.113.10:7555   # options beat the config file
 ./xepayd -regtest       # local development
 XEPC_MINE_FOR="<address>" ./xepay-miner   # stand-alone miner (all CPU cores)
 ```

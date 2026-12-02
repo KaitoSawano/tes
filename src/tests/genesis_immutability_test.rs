@@ -744,3 +744,15 @@ fn target_spacing_is_not_part_of_the_genesis() {
     let zero = RuleSet { target_spacing_secs: 0, ..rules::BASE_RULES };
     assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 5, rules: zero }]).is_err());
 }
+
+// The genesis block is built from the pinned nonce (one hash), not mined at
+// every start: it must come out with the pinned nonce and hash.
+#[test]
+fn genesis_is_built_from_the_pinned_nonce() {
+    for net in NETWORKS {
+        let b = xepay::block::Block::genesis_for(net);
+        assert_eq!(b.nonce, genesis::expected_genesis_nonce_for(net));
+        assert_eq!(b.hash, genesis::expected_genesis_hash_for(net));
+        assert_eq!(b.calculate_hash(), b.hash);
+    }
+}

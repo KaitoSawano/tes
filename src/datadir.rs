@@ -21,6 +21,7 @@ pub const BLOCK_FILE_PREFIX: &str = "blk";
 pub const PEER_ID_FILE: &str = "peer_id";
 pub const COOKIE_FILE: &str = ".cookie";
 pub const STATE_DB_DIR: &str = "state_db";
+pub const PID_FILE: &str = "xepayd.pid";
 
 static LOG_MUTEX: Mutex<()> = Mutex::new(());
 
@@ -50,8 +51,61 @@ pub fn state_db_path() -> PathBuf {
 pub fn wallet_path() -> PathBuf {
     datadir().join(WALLET_FILE)
 }
+/// Configuration file: `-conf=<file>` (relative paths are relative to the
+/// data directory, like the reference node), otherwise `xepay.conf` in it.
 pub fn config_path() -> PathBuf {
-    datadir().join(CONFIG_FILE)
+    match std::env::var("XEPAY_CONF") {
+        Ok(c) if !c.is_empty() => resolve_in_datadir(&c),
+        _ => datadir().join(CONFIG_FILE),
+    }
+}
+/// PID file of the node: `-pid=<file>` (relative to the data directory),
+/// otherwise `xepayd.pid` in it.
+pub fn pid_path() -> PathBuf {
+    match std::env::var("XEPAY_PID") {
+        Ok(p) if !p.is_empty() => resolve_in_datadir(&p),
+        _ => datadir().join(PID_FILE),
+    }
+}
+fn resolve_in_datadir(p: &str) -> PathBuf {
+    let path = PathBuf::from(p);
+    if path.is_absolute() {
+        path
+    } else {
+        datadir().join(path)
+    }
+}
+
+/// Handle the path options shared by `xepayd` and `xepay`: `-datadir=<dir>`,
+/// `-conf=<file>` and `-pid=<file>` (a leading `--` works too). Returns true
+/// when `arg` was one of them. Call it before anything reads the data directory.
+pub fn apply_path_option(arg: &str) -> bool {
+    let arg = arg.strip_prefix("--").or_else(|| arg.strip_prefix('-')).unwrap_or("");
+    let (key, value) = match arg.split_once('=') {
+        Some(kv) => kv,
+        None => return false,
+    };
+    let var = match key {
+        "datadir" => "XEPC_DATADIR",
+        "conf" => "XEPAY_CONF",
+        "pid" => "XEPAY_PID",
+        _ => return false,
+    };
+    let value = value.trim_matches('"');
+    if key == "datadir" {
+        // An absolute path, so a later change of the working directory
+        // (the background node) cannot move the data directory.
+        let mut p = PathBuf::from(value);
+        if p.is_relative() {
+            if let Ok(cwd) = std::env::current_dir() {
+                p = cwd.join(p);
+            }
+        }
+        std::env::set_var(var, p);
+    } else {
+        std::env::set_var(var, value);
+    }
+    true
 }
 pub fn peers_path() -> PathBuf {
     datadir().join(PEERS_FILE)

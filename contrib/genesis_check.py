@@ -22,8 +22,8 @@ MESSAGE = "XEPAY Genesis - 2026"
 SECRET = "ID Today 1/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code"
 TAG_OLD = "xepay-genesis-v1"
 NETS = {
-  "main":    dict(ts=1796119200000, nbits=0x1d0ffff0, mined_at="2026-12-01 10:00:00"),
-  "test":    dict(ts=1796122800000, nbits=0x1d0ffff0, mined_at="2026-12-01 11:00:00"),
+  "main":    dict(ts=1796119200000, nbits=0x1e0ffff0, mined_at="2026-12-01 10:00:00"),
+  "test":    dict(ts=1796122800000, nbits=0x1e0ffff0, mined_at="2026-12-01 11:00:00"),
   "regtest": dict(ts=1796126400000, nbits=0x207fffff, mined_at="2026-12-01 12:00:00"),
 }
 
@@ -98,8 +98,8 @@ OLD_PINNED = {  # values pinned before the genesis/rule separation (old commitme
 TAG = "xepay-genesis"
 TX_PUBKEY_FORMAT = "txid=raw-bytes;signing=lowercase-hex"
 POW_LIMIT = {
-  "main": "0000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-  "test": "0000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "main": "00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "test": "00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
   "regtest": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 }
 HRP = {"main": "xepay", "test": "xtes", "regtest": "xreg"}

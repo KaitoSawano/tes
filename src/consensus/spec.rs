@@ -230,7 +230,7 @@ pub const DATADIR_NAME_MAIN: &str = ".xepay";
 // HARD FORK: New genesis timestamp (2026-12-01 10:00:00 UTC).
 pub const GENESIS_TIMESTAMP_MAIN: u128 = 1796119200000;
 // Genesis difficulty (compact nbits) of the mainnet.
-pub const GENESIS_NBITS_MAIN: u32 = 0x1d0ffff0;
+pub const GENESIS_NBITS_MAIN: u32 = 0x1e0ffff0;
 
 // ----------------------------------------------------------------------
 // Testnet parameters
@@ -242,7 +242,7 @@ pub const DEFAULT_RPC_PORT_TEST: u16 = 12254;
 pub const DATADIR_NAME_TEST: &str = ".xepay-testnet";
 pub const GENESIS_TIMESTAMP_TEST: u128 = 1796122800000;
 // Genesis difficulty (compact nbits) of the testnet.
-pub const GENESIS_NBITS_TEST: u32 = 0x1d0ffff0;
+pub const GENESIS_NBITS_TEST: u32 = 0x1e0ffff0;
 
 // ----------------------------------------------------------------------
 // Regtest parameters

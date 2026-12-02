@@ -19,6 +19,13 @@ fn main() {
             selected_network = Network::Test;
         } else if arg == "-regtest" || arg == "--regtest" {
             selected_network = Network::Regtest;
+        } else if xepay::config::apply_cli_option(arg).unwrap_or_else(|e| {
+            eprintln!("error: {}", e);
+            std::process::exit(1);
+        }) {
+            // -rpcport=, -rpcbind= ... are applied to every later config load
+        } else if xepay::datadir::apply_path_option(arg) {
+            // -datadir=, -conf= and -pid= are applied already
         } else {
             filtered.push(arg.clone());
         }
@@ -380,6 +387,8 @@ fn print_help() {
     println!("  getbalance [address]                compute the wallet balance");
     println!();
     println!("daemon:");
-    println!("  xepayd [-testnet|-regtest]       run the node (without mining)");
+    println!("  xepayd [-testnet|-regtest]       run the node in the foreground, Ctrl+C stops it");
+    println!("  xepayd -datadir=<dir> -conf=<file> -pid=<file> -printtoconsole   more node options");
+    println!("  xepayd -daemon                   run the node in the background (--daemon also works)");
     println!("  xepay-miner                     run the standalone miner");
 }

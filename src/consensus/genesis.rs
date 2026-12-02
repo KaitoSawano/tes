@@ -68,7 +68,7 @@ pub const GENESIS_TIMESTAMP: u128 = 1796119200000;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "0000000f8dc7cd6dc3105c139b5c237cfad5e53077e25680e8cd988c5c61c3c2";
+    "000001f973291727f5516126dca211975ae0954bb9494fee79304eadc232a308";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -78,7 +78,7 @@ pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1796119200000;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 525680944;
+pub const EXPECTED_GENESIS_NONCE: u64 = 2641705;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
@@ -89,7 +89,7 @@ pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1796122800000;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "000000002491fb7dd8280c045fef45ccfd884608febf03348a6769f5e7cc0091";
+    "000008581aa690d20195a910f0a6fd64215e79e16ddde80ee28c45ebf3e76b96";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
@@ -99,7 +99,7 @@ pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
 pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1796122800000;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 89965545;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 1049373;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
