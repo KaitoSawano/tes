@@ -14,6 +14,7 @@
 //! - Ban manager (`banman.rs`): persistent manual bans and ephemeral
 //!   discouragement of misbehaving peers.
 
+pub mod addnode;
 pub mod addr_book;
 pub mod anchors;
 pub mod banman;

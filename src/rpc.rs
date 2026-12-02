@@ -8,7 +8,8 @@ use crate::consensus;
 use crate::consensus::spec::Network;
 use crate::datadir;
 use crate::ed25519::{address, keypair::KeyPair};
-use crate::p2p::network::{NetworkCommand, PeerRegistry};
+use crate::p2p::addnode::{self, AddedNodeList};
+use crate::p2p::network::{NetworkCommand, PeerInfo, PeerRegistry};
 use crate::pow;
 use crate::storage;
 use crate::transaction::Transaction;
@@ -241,6 +242,8 @@ struct RpcState {
     wallet_password: Arc<RwLock<Option<String>>>,
     peer_registry: PeerRegistry,
     network_cmd_tx: mpsc::Sender<NetworkCommand>,
+    /// Nodes added with `addnode add` (the network loop connects to them).
+    added_nodes: AddedNodeList,
 }
 
 impl RpcState {
@@ -284,8 +287,14 @@ impl RpcServer {
             wallet_password: Arc::new(RwLock::new(None)),
             peer_registry,
             network_cmd_tx,
+            added_nodes: addnode::new_list(),
         });
         RpcServer { state, rpc_addr: cfg.rpc_addr.clone() }
+    }
+
+    /// The list of added nodes; hand it to the network loop so `addnode` takes effect.
+    pub fn added_nodes(&self) -> AddedNodeList {
+        self.state.added_nodes.clone()
     }
 
     pub fn shutdown_flag(&self) -> Arc<AtomicBool> {
@@ -383,6 +392,10 @@ impl RpcHandler {
             "getblockchaininfo" => self.m_getblockchaininfo(),
             "getnetworkinfo" => self.m_getnetworkinfo(),
             "getpeerinfo" => self.m_getpeerinfo(),
+            "addnode" | "getaddnode" => self.m_addnode(req),
+            "getaddednodeinfo" => self.m_getaddednodeinfo(req),
+            "disconnectnode" => self.m_disconnectnode(req),
+            "getconnectioncount" => self.m_getconnectioncount(),
             "getcheckpoints" => m_getcheckpoints(),
             "getcheckpoint" => self.m_getcheckpoint(req),
             "generatecheckpoints" => self.m_generatecheckpoints(req),
@@ -454,6 +467,129 @@ impl RpcHandler {
             "state": p.state,
         })).collect();
         RpcResponse::ok(json!(peers))
+    }
+
+    /// `addnode "node" "add|remove|onetry"` (same meaning as in Bitcoin Core).
+    fn m_addnode(&self, req: &RpcRequest) -> RpcResponse {
+        let usage = "usage: addnode \"node\" \"add|remove|onetry\"";
+        let node = match req.params.first().and_then(|v| v.as_str()) {
+            Some(s) => s,
+            None => return RpcResponse::err(usage),
+        };
+        let command = match req.params.get(1).and_then(|v| v.as_str()) {
+            Some(s) => s,
+            None => return RpcResponse::err(usage),
+        };
+        let port = self.state.network.default_port();
+        match command {
+            "add" => match addnode::add(&self.state.added_nodes, node, port) {
+                Ok(_) => RpcResponse::ok(Value::Null),
+                Err(e) => RpcResponse::err(&e),
+            },
+            "remove" => match addnode::remove(&self.state.added_nodes, node, port) {
+                Ok(_) => RpcResponse::ok(Value::Null),
+                Err(e) => RpcResponse::err(&e),
+            },
+            "onetry" => match addnode::normalize_node(node, port) {
+                Ok(n) => match self.state.network_cmd_tx.blocking_send(NetworkCommand::ConnectOnce(n)) {
+                    Ok(()) => RpcResponse::ok(Value::Null),
+                    Err(_) => RpcResponse::err("Error: the network loop is not running"),
+                },
+                Err(e) => RpcResponse::err(&e),
+            },
+            _ => RpcResponse::err("addnode command must be one of: add, remove, onetry"),
+        }
+    }
+
+    /// `getaddednodeinfo ( "node" )`: the added nodes and whether they are connected.
+    fn m_getaddednodeinfo(&self, req: &RpcRequest) -> RpcResponse {
+        let port = self.state.network.default_port();
+        let mut list = addnode::snapshot(&self.state.added_nodes);
+        if let Some(filter) = req.params.first().and_then(|v| v.as_str()) {
+            let n = match addnode::normalize_node(filter, port) {
+                Ok(n) => n,
+                Err(e) => return RpcResponse::err(&e),
+            };
+            list.retain(|x| x.eq_ignore_ascii_case(&n));
+            if list.is_empty() {
+                return RpcResponse::err("Error: Node has not been added.");
+            }
+        }
+        // Copy the registry first: resolving a name below must not hold its lock.
+        let peers: Vec<PeerInfo> = self.state.peer_registry.lock().unwrap().clone();
+        let out: Vec<Value> = list
+            .iter()
+            .map(|node| {
+                let addresses: Vec<Value> = addnode::resolve_blocking(node)
+                    .iter()
+                    .map(|a| {
+                        let text = a.to_string();
+                        let link = match peers.iter().find(|p| p.addr == text && p.state != "Disconnected") {
+                            Some(p) if p.outbound => "outbound",
+                            Some(_) => "inbound",
+                            None => "false",
+                        };
+                        json!({"address": text, "connected": link})
+                    })
+                    .collect();
+                let connected = addresses.iter().any(|a| a["connected"] != json!("false"));
+                json!({"addednode": node, "connected": connected, "addresses": addresses})
+            })
+            .collect();
+        RpcResponse::ok(json!(out))
+    }
+
+    /// `disconnectnode "address" | nodeid`: close one connection.
+    fn m_disconnectnode(&self, req: &RpcRequest) -> RpcResponse {
+        let port = self.state.network.default_port();
+        let address = req
+            .params
+            .first()
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty());
+        let node_id = req
+            .params
+            .get(1)
+            .and_then(|v| v.as_u64())
+            .or_else(|| req.params.first().and_then(|v| v.as_u64()));
+        let peers: Vec<PeerInfo> = self.state.peer_registry.lock().unwrap().clone();
+        let not_found = "Error: Node not found in connected nodes";
+        let cmd = match (address, node_id) {
+            (Some(_), Some(_)) => {
+                return RpcResponse::err("Only one of address and nodeid should be provided.")
+            }
+            (None, None) => return RpcResponse::err("Either address or nodeid must be provided."),
+            (None, Some(id)) => {
+                if !peers.iter().any(|p| p.id == id) {
+                    return RpcResponse::err(not_found);
+                }
+                NetworkCommand::DisconnectId(id)
+            }
+            (Some(a), None) => {
+                let n = match addnode::normalize_node(a, port) {
+                    Ok(n) => n,
+                    Err(e) => return RpcResponse::err(&e),
+                };
+                let candidates: Vec<String> = match n.parse::<std::net::SocketAddr>() {
+                    Ok(sa) => vec![sa.to_string()],
+                    Err(_) => addnode::resolve_blocking(&n).iter().map(|x| x.to_string()).collect(),
+                };
+                match peers.iter().find(|p| candidates.iter().any(|c| c.eq_ignore_ascii_case(&p.addr))) {
+                    Some(p) => NetworkCommand::DisconnectAddress(p.addr.clone()),
+                    None => return RpcResponse::err(not_found),
+                }
+            }
+        };
+        match self.state.network_cmd_tx.blocking_send(cmd) {
+            Ok(()) => RpcResponse::ok(Value::Null),
+            Err(_) => RpcResponse::err("Error: the network loop is not running"),
+        }
+    }
+
+    /// `getconnectioncount`: number of connections to other nodes.
+    fn m_getconnectioncount(&self) -> RpcResponse {
+        let n = self.state.peer_registry.lock().unwrap().len();
+        RpcResponse::ok(json!(n))
     }
 
     fn m_stop(&mut self) -> RpcResponse {

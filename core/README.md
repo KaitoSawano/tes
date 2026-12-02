@@ -57,7 +57,7 @@ The first build needs network access once (new dependency, `Cargo.lock` changes)
   environment had no Rust toolchain). Run `cargo test -p xepay-core` first.
 * `xepay-core` is deliberately NOT a dependency of the `xepay` node crate yet, so
   a compile problem in the core cannot break the working node.
-* Node migration (String addresses -> `[u8; 33]`, `u64` -> `u128`, Dilithium ->
-  Ed25519, `active_auth_hash` inside the RLP account, state root, genesis and the
+* Node migration (String addresses -> `[u8; 33]`, `u64` -> `u128`,
+  `active_auth_hash` inside the RLP account, state root, genesis and the
   existing integration tests) should be done in stages, each one compiled and
   tested, after the core passes its tests.

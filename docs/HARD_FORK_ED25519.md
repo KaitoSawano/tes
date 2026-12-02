@@ -1,45 +1,32 @@
-# Hard fork: ML-DSA-65 -> Ed25519 with auto key-rotation
+# Ed25519 signatures and the genesis block
 
-The signature scheme, the transaction format (`next_auth_hash`, 32 byte keys)
-and the account encoding changed. Blocks and transactions of the old network
-are invalid on the new one, so this is a **hard fork and a new network**.
+The network uses one signature scheme: **Ed25519** with auto key-rotation
+(32 byte public key, 32 byte seed, 64 byte signature). The scheme is part of the
+genesis commitment (`SIGNATURE_ALGO`, the key and signature sizes and the key
+encoding probe), so it can never change without a new genesis block, that is a
+new network. See `docs/GENESIS_AND_RULES.md`.
 
-## What makes the two networks incompatible
+## Network identity
 
-| What | Old network | New network |
-|---|---|---|
-| Genesis commitment | `ML-DSA-65`, old output script | `Ed25519`, `ED25519 OP_CHECKSIG ...` |
-| Mainnet genesis hash | `00000828c058...9a5f` | `0000078c687740a60c7e9e44a1ad5d569c02fb5f302c56de32a45a8dc2c70f85` |
-| Testnet genesis hash | `000009e097b6...a5ef` | `000009e985be570eaa26846d2a8ce19ce4b01785f507023755a28d99b9460216` |
-| Regtest genesis hash | `7376a1f85b4b...fa8e` | `30059a35fa918522f8c69ae3870740828c98bf3ee1d59f0db38864f0517676f9` |
-| Network magic (main / test / regtest) | `XEPC` / `ZTES` / `ZREG` | `XEPA` / `XTES` / `XREG` |
-| P2P protocol version | 1 | 2 (version 1 peers are refused in the handshake) |
-| Transaction signing digest | old format | `XEPAY_TX_V1 ...` with the new magic as chain id |
+| What | Mainnet | Testnet | Regtest |
+|---|---|---|---|
+| Network magic | `XEPA` | `XTES` | `XREG` |
+| P2P protocol version | 2 | 2 | 2 |
+| Genesis hash | see `docs/SPECIFICATION.md` | see `docs/SPECIFICATION.md` | see `docs/SPECIFICATION.md` |
 
-> Note: the genesis was mined once more when the genesis parameters were separated from the rule
-> parameters (new genesis commitment: header roots, signature sizes, key encoding, proof-of-work limit,
-> Bech32 prefix, block time and difficulty interval added; the reward era length and era count removed).
-> The hashes in the table above are the ones of the first Ed25519 genesis; the current ones are in
-> `docs/SPECIFICATION.md` and `src/consensus/genesis.rs`. See `docs/GENESIS_AND_RULES.md`.
+The signing digest is `XEPAY_TX_V1|<chain id>|<algo id>|<public key hex>|...`, where
+the chain id is the network magic, so a signature is valid on one network only.
 
-An old node and a new node therefore cannot talk to each other (different
-magic), and a new node refuses to start on an old data directory because the
-stored genesis block does not match (`storage::load_chain`).
+A node refuses to start on a data directory whose stored genesis block does not
+match the genesis compiled into the binary (`storage::load_chain`). After a genesis
+change: back up `wallet.dat`, remove the block data (the node prints the exact
+`rm -rf` command) and let the node sync again.
 
-## What users must do
-
-1. Stop the node and **back up the wallet file** (`wallet.dat` in the data directory).
-2. Remove the old block data (the node prints the exact `rm -rf` command).
-   Addresses made before the fork (ML-DSA-65 keys) do not work on the new chain;
-   the wallet prints a warning when it finds them.
-3. Start the new node and let it sync the new chain; create new addresses.
-
-## How the new genesis was produced
+## How the genesis was produced
 
 The genesis block of each network is mined with the plain SHA3-256 header hash
 (`pow::mine`), not with Xephash. `contrib/genesis_check.py` is an independent
-re-implementation: it reproduces the OLD pinned genesis values (a self test) and
-the NEW ones. Cross-check against the node with:
+re-implementation that mines the same values. Cross-check against the node with:
 
 ```
 python3 contrib/genesis_check.py            # prints the constants
@@ -48,5 +35,4 @@ cargo run --release --bin xepay-genesis -- -testnet
 cargo run --release --bin xepay-genesis -- -regtest
 ```
 
-All values must be identical. The merkle roots did not change (the genesis
-transactions are the same).
+All values must be identical.

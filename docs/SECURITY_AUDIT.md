@@ -29,7 +29,7 @@ Aturan Median-Time-Past TIDAK perlu ditambahkan: aturan `timestamp >= prev` suda
 
 ## Audit double spending, koin dari udara kosong, saldo tidak berkurang
 
-Audit manual (tanpa kompilasi), hanya jalur uang: `validation.rs`, `storage/state.rs`, `blockchain.rs` (`stage_block`, `connect_block`, mempool), `p2p/sync.rs` (reorg), `pow.rs`, `block.rs`, `dilithium/*`.
+Audit manual (tanpa kompilasi), hanya jalur uang: `validation.rs`, `storage/state.rs`, `blockchain.rs` (`stage_block`, `connect_block`, mempool), `p2p/sync.rs` (reorg), `pow.rs`, `block.rs`, `ed25519/*`.
 
 ### Yang diperiksa dan terbukti aman
 
@@ -50,3 +50,17 @@ Audit manual (tanpa kompilasi), hanya jalur uang: `validation.rs`, `storage/stat
 | 11 | `src/validation.rs` `validate_block_transactions` | Tx spesial (`COINBASE`/`GENESIS`) dilewati (`continue`) padahal `stage_block` menolaknya | Block lolos validasi lalu gagal saat apply; di jalur reorg memicu rebuild state penuh | Tolak langsung dengan E026, sama seperti `validate_tx_for_block` |
 
 Catatan: kedua perbaikan tidak mengubah hasil validasi untuk rantai yang ada sekarang (suplai jauh di bawah batas, dan block normal tidak memuat tx spesial), jadi tidak memecah konsensus.
+
+## Audit Ed25519, wallet dan fitur uncle/retarget (manual, tanpa kompilasi)
+
+| Temuan | Status |
+|---|---|
+| Verifikasi tanda tangan memakai `verify_strict` (menolak S >= L dan titik orde kecil), panjang kunci dan tanda tangan dicek | Aman |
+| Rotasi kunci: kunci yang sudah dipakai tidak pernah valid lagi (`rule_auth_hash_with`), `next_auth_hash` wajib beda dan bukan nol | Aman |
+| Digest tanda tangan mengikat chain id (magic jaringan), algoritma, kunci publik dan hash kunci berikutnya | Aman |
+| **Enkripsi wallet memakai nonce AES-GCM yang SAMA untuk semua entri dan semua penyimpanan** | **Bug, diperbaiki:** nonce acak 96-bit baru per entri pada setiap penyimpanan (`wallet.rs`), tes `wallet_encryption_never_reuses_a_nonce` |
+| **Era hadiah dihitung `height / interval` dengan interval dari jadwal aturan: soft fork yang mengubah panjang era akan menghitung ulang masa lalu dan menaikkan hadiah (batas supply bisa bocor)** | **Bug, diperbaiki:** era dihitung per segmen jadwal (`reward_reductions_in`), tes `changing_the_era_length_keeps_past_reductions` |
+| Uncle: hadiah diambil dari subsidi, ancestry dicek di `connect_block` di semua jalur (mining, sync, reorg, reindex), uncle ganda ditolak (E079) | Aman |
+| `Cargo.lock` lama masih memuat paket `ml-dsa` dan tidak memuat `ed25519-dalek`, sehingga build dengan `--locked` gagal | Dihapus. Jalankan `cargo generate-lockfile` sekali dan simpan hasilnya |
+
+| **Node yang mendengarkan di `0.0.0.0:<port>` menolak SEMUA koneksi keluar ke peer lain di port yang sama (cek koneksi ke diri sendiri terlalu lebar), sehingga node dengan port bawaan tidak pernah bisa menyambung ke seed** | **Bug, diperbaiki** di `attempt_connect` dan `try_feeler`: hanya loopback atau alamat kosong di port sendiri yang ditolak |

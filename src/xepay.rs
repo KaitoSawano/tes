@@ -42,6 +42,34 @@ fn main() {
         "getblockchaininfo" => rpc::call_and_print("getblockchaininfo", vec![]),
         "getnetworkinfo" => rpc::call_and_print("getnetworkinfo", vec![]),
         "getpeerinfo" => rpc::call_and_print("getpeerinfo", vec![]),
+        // addnode "node" "add|remove|onetry" (as in Bitcoin Core); `getaddnode` is the same command.
+        "addnode" | "getaddnode" => {
+            if args.len() < 4 {
+                println!("usage: xepay addnode \"<node>\" \"add|remove|onetry\"");
+                return;
+            }
+            rpc::call_and_print("addnode", vec![json!(args[2]), json!(args[3])]);
+        }
+        "getaddednodeinfo" => {
+            let params = match args.get(2) {
+                Some(n) => vec![json!(n)],
+                None => vec![],
+            };
+            rpc::call_and_print("getaddednodeinfo", params);
+        }
+        "disconnectnode" => {
+            if args.len() < 3 {
+                println!("usage: xepay disconnectnode \"<address>\" | <nodeid>");
+                return;
+            }
+            // A number is a peer id (as in `getpeerinfo`), anything else an address.
+            let param = match args[2].parse::<u64>() {
+                Ok(id) => json!(id),
+                Err(_) => json!(args[2]),
+            };
+            rpc::call_and_print("disconnectnode", vec![param]);
+        }
+        "getconnectioncount" => rpc::call_and_print("getconnectioncount", vec![]),
         "getcheckpoints" => rpc::call_and_print("getcheckpoints", vec![]),
         "getcheckpoint" => {
             // Optional height; default is 1000 blocks below the tip.
@@ -305,6 +333,11 @@ fn print_help() {
     println!("  getblockchaininfo                   blockchain information");
     println!("  getnetworkinfo                      network parameters");
     println!("  getpeerinfo                         list connected peers");
+    println!("  addnode \"<node>\" add|remove|onetry  add a node to the list of nodes to keep connected, remove it, or try one connection (host[:port] or ip[:port])");
+    println!("  getaddnode \"<node>\" add|remove|onetry  same as addnode");
+    println!("  getaddednodeinfo [\"<node>\"]        the added nodes and whether they are connected");
+    println!("  disconnectnode \"<address>\"|<id>    close the connection to a node (address from getpeerinfo, or its id)");
+    println!("  getconnectioncount                  number of connections to other nodes");
     println!("  getcheckpoints                      list of active checkpoints");
     println!("  getcheckpoint [height]              print a checkpoint line for a deep block");
     println!("  generatecheckpoints [step] [depth]  print a full checkpoint table (default: every 1000 blocks, 100 confirmations)");

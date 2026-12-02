@@ -46,5 +46,18 @@ the `xepay` command line client (`xepay help`).
 
 ## Network and control
 
-- `getnetworkinfo`, `getpeerinfo`.
+- `getnetworkinfo`, `getpeerinfo`, `getconnectioncount`.
+- `addnode "<node>" add|remove|onetry` (CLI alias `getaddnode`): same meaning as in Bitcoin Core.
+  `add` puts the node on the list and the node keeps a connection open to it (it reconnects
+  after a disconnect, every 15 seconds); `remove` takes it off the list (an open connection stays
+  open); `onetry` makes one connection attempt without adding it. `<node>` is `host`, `host:port`,
+  `ip`, `ip:port` or `[v6]:port`; without a port the default P2P port is used. Errors:
+  `Error: Node already added`, `Error: Node could not be removed. It has not been added previously.`
+  Manual connections do not use an automatic outbound slot. The list lives in memory;
+  put `addnode=host:port` lines in the configuration file to restore it at every start.
+- `getaddednodeinfo ["<node>"]`: the added nodes with `connected` and the resolved addresses
+  (`connected` per address is `outbound`, `inbound` or `false`). Unknown node:
+  `Error: Node has not been added.`
+- `disconnectnode "<address>"` or `disconnectnode <nodeid>`: close one connection (ids and
+  addresses are in `getpeerinfo`). Unknown node: `Error: Node not found in connected nodes`.
 - `stop`: save the chain and stop the node.

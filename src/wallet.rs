@@ -58,17 +58,16 @@ impl Wallet {
         let legacy = wallet.legacy_entry_count();
         if legacy > 0 && !WARNED.swap(true, std::sync::atomic::Ordering::SeqCst) {
             eprintln!(
-                "[wallet] WARNING: {} address(es) were created before the Ed25519 hard fork (ML-DSA-65 keys).",
+                "[wallet] WARNING: {} wallet entr(y/ies) do not hold a 32 byte Ed25519 public key.",
                 legacy
             );
-            eprintln!("[wallet] They do not work on the new chain. Keep a backup of this file and create new addresses.");
+            eprintln!("[wallet] They cannot sign transactions. Keep a backup of this file and create new addresses.");
         }
         Ok(wallet)
     }
 
-    /// Number of entries that hold an ML-DSA-65 public key (1952 bytes = 3904 hex
-    /// characters) instead of a 32 byte Ed25519 key (64 hex characters). Such
-    /// entries come from before the hard fork.
+    /// Number of entries whose public key is not a 32 byte Ed25519 key (64 hex
+    /// characters). Such entries are not usable.
     pub fn legacy_entry_count(&self) -> usize {
         self.entries
             .iter()
@@ -129,19 +128,23 @@ impl Wallet {
         };
 
         let key = encryption::derive_key(password, &salt);
-        let nonce_bytes = hex::decode(&nonce).map_err(|e| e.to_string())?;
 
         let mut encrypted_entries = Vec::new();
         for entry in &self.entries {
+            // SECURITY FIX: AES-GCM must NEVER see the same (key, nonce) pair twice.
+            // Every entry, on every save, gets its own fresh random 96-bit nonce
+            // (it is stored with the entry and read back by `decrypt`).
+            let entry_nonce = crate::utils::random_hex(12);
+            let entry_nonce_bytes = hex::decode(&entry_nonce).map_err(|e| e.to_string())?;
             let plaintext = serde_json::to_string(entry).map_err(|e| e.to_string())?;
-            let ciphertext = encryption::aes_encrypt(&key, &nonce_bytes, &plaintext)?;
+            let ciphertext = encryption::aes_encrypt(&key, &entry_nonce_bytes, &plaintext)?;
             let enc_entry = WalletEntry {
                 address: entry.address.clone(),
                 public_key: entry.public_key.clone(),
                 secret: ciphertext,
                 label: entry.label.clone(),
                 created_at: entry.created_at,
-                encryption_nonce: nonce.clone(),
+                encryption_nonce: entry_nonce,
             };
             encrypted_entries.push(enc_entry);
         }
@@ -193,19 +196,23 @@ impl Wallet {
         let salt = crate::utils::random_hex(16);
         let key = encryption::derive_key(password, &salt);
         let nonce = crate::utils::random_hex(12);
-        let nonce_bytes = hex::decode(&nonce).map_err(|e| e.to_string())?;
 
         let mut encrypted_entries = Vec::new();
         for entry in &self.entries {
+            // SECURITY FIX: AES-GCM must NEVER see the same (key, nonce) pair twice.
+            // Every entry, on every save, gets its own fresh random 96-bit nonce
+            // (it is stored with the entry and read back by `decrypt`).
+            let entry_nonce = crate::utils::random_hex(12);
+            let entry_nonce_bytes = hex::decode(&entry_nonce).map_err(|e| e.to_string())?;
             let plaintext = serde_json::to_string(entry).map_err(|e| e.to_string())?;
-            let ciphertext = encryption::aes_encrypt(&key, &nonce_bytes, &plaintext)?;
+            let ciphertext = encryption::aes_encrypt(&key, &entry_nonce_bytes, &plaintext)?;
             let enc_entry = WalletEntry {
                 address: entry.address.clone(),
                 public_key: entry.public_key.clone(),
                 secret: ciphertext,
                 label: entry.label.clone(),
                 created_at: entry.created_at,
-                encryption_nonce: nonce.clone(),
+                encryption_nonce: entry_nonce,
             };
             encrypted_entries.push(enc_entry);
         }

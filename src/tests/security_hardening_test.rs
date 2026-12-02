@@ -193,3 +193,29 @@ fn reorg_with_missing_state_root_is_rejected() {
         assert_eq!(chain.chain.len(), 2, "a rejected reorg must not change the chain");
     });
 }
+
+// AES-GCM breaks completely when a (key, nonce) pair is used twice. Every
+// wallet entry must get its own nonce, also after a decrypt / encrypt cycle.
+#[test]
+fn wallet_encryption_never_reuses_a_nonce() {
+    use std::collections::HashSet;
+    use xepay::wallet::Wallet;
+
+    let mut w = Wallet::new();
+    for i in 0..4 {
+        w.add_new_address(format!("entry-{}", i));
+    }
+    w.encrypt("correct horse battery staple").expect("encrypt");
+    let first: Vec<String> = w.entries.iter().map(|e| e.encryption_nonce.clone()).collect();
+    assert_eq!(first.iter().collect::<HashSet<_>>().len(), first.len(), "nonces must be unique");
+
+    // Decrypt, then encrypt the same wallet again: all nonces must be new.
+    let mut plain = w.decrypt("correct horse battery staple").expect("decrypt");
+    plain.encrypt("correct horse battery staple").expect("encrypt again");
+    let second: Vec<String> = plain.entries.iter().map(|e| e.encryption_nonce.clone()).collect();
+    assert!(first.iter().all(|n| !second.contains(n)), "a nonce was reused across saves");
+
+    // And it still decrypts to the same secrets.
+    let back = plain.decrypt("correct horse battery staple").expect("decrypt");
+    assert_eq!(back.entries.len(), 4);
+}

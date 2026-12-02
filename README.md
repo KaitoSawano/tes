@@ -1,4 +1,4 @@
-> A fast-block, post-quantum Layer-1 payment network written in Rust.
+> A fast-block Layer-1 payment network written in Rust.
 > **Ed25519** signatures with auto key-rotation, **SHA3-256** hashing, **Xephash** memory-hard proof of work.
 > **15-second target block time**, difficulty retargeted every 10 hours, **uncle blocks** rewarded out of the block subsidy (the 780,000,000 XEPC cap stays exact).
 

@@ -142,9 +142,8 @@ pub const PROTOCOL_VERSION: u32 = 2;
 
 pub const HASH_ALGO: &str = "SHA3-256";
 // [IMPORTANT] This label is part of the genesis commitment (and therefore of the
-// pinned genesis hash). Hard fork: the signature scheme changed from ML-DSA-65 to
-// Ed25519 with auto key-rotation (see `crate::ed25519`), so the genesis block was
-// mined again. Changing this text again requires mining a new genesis block.
+// pinned genesis hash). The signature scheme is Ed25519 with auto key-rotation
+// (see `crate::ed25519`). Changing this text requires mining a new genesis block.
 pub const SIGNATURE_ALGO: &str = "Ed25519";
 pub const DECIMALS: u32 = 8;
 

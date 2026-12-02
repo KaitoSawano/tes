@@ -16,6 +16,9 @@ pub struct Config {
     pub rpc_password: String,
     pub listen_addr: String,
     pub bootstrap: Vec<String>,
+    /// `addnode=host[:port]` lines: nodes to keep a connection to (like Bitcoin Core).
+    #[serde(default)]
+    pub addnode: Vec<String>,
     pub mining_address: String,
     pub created_at: u128,
     pub protocol_version: u32,
@@ -31,6 +34,7 @@ impl Config {
             rpc_password: "rahasia".to_string(),
             listen_addr: format!("0.0.0.0:{}", network.default_port()),
             bootstrap: Vec::new(),
+            addnode: Vec::new(),
             mining_address: "XEPCMINERDEFAULT".to_string(),
             created_at: crate::utils::now_millis(),
             protocol_version: crate::blockchain::protocol_version(),
@@ -84,6 +88,7 @@ impl Config {
                 "port" => cfg.listen_addr = format!("0.0.0.0:{}", value),
                 "listen" => cfg.listen_addr = normalize_listen_addr(value),
                 "bootstrap" => cfg.bootstrap.push(value.to_string()),
+                "addnode" => cfg.addnode.push(value.to_string()),
                 "miningaddress" => cfg.mining_address = value.to_string(),
                 "protocolversion" => {
                     if let Ok(v) = value.parse::<u32>() {
@@ -116,6 +121,9 @@ impl Config {
 
         for b in &self.bootstrap {
             out.push_str(&format!("bootstrap={}\n", b));
+        }
+        for n in &self.addnode {
+            out.push_str(&format!("addnode={}\n", n));
         }
 
         std::fs::write(path, out)

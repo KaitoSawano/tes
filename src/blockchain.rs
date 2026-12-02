@@ -505,9 +505,10 @@ impl Blockchain {
         // The era length is a RULE parameter: it comes from the rule set that is
         // active at `height`, never from the genesis block. The era stays a u64
         // (no narrowing), so a far-future height can never look like era 0.
-        let rule_set = crate::consensus::rules::rules_at(height);
         // There is no era limit: the reward reaches 0 by itself (see below).
-        let era = height / rule_set.subsidy_halving_interval;
+        // The era counts reductions segment by segment, so changing the era
+        // length later never re-measures the past.
+        let era = crate::consensus::rules::reward_reductions_at(height);
 
         let mut reward = spec::INITIAL_REWARD;
 
@@ -525,12 +526,14 @@ impl Blockchain {
     }
 
     pub fn current_era(&self) -> u64 {
-        self.height() / crate::consensus::rules::subsidy_halving_interval_at(self.height())
+        crate::consensus::rules::reward_reductions_at(self.height())
     }
 
     pub fn blocks_until_halving(&self) -> u64 {
-        let interval = crate::consensus::rules::subsidy_halving_interval_at(self.height());
-        let next = (self.current_era() + 1).saturating_mul(interval);
+        let (start, interval) =
+            crate::consensus::rules::reward_segment_in(crate::consensus::rules::rule_schedule(), self.height());
+        let done = self.height().saturating_sub(start) / interval;
+        let next = start.saturating_add(done.saturating_add(1).saturating_mul(interval));
         next.saturating_sub(self.height())
     }
 

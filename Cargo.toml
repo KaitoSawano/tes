@@ -19,7 +19,7 @@ description = "XEPAY (XEPC) node, CLI, and miner with Ed25519 signatures and aut
 license = "Apache-2.0"
 repository = "https://github.com/xepay-project/xepay"
 homepage = "https://github.com/xepay-project/xepay"
-keywords = ["blockchain", "cryptocurrency", "p2p", "ed25519", "post-quantum"]
+keywords = ["blockchain", "cryptocurrency", "p2p", "ed25519"]
 categories = ["cryptography::cryptocurrencies", "network-programming"]
 
 [lib]

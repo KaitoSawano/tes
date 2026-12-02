@@ -13,7 +13,8 @@ use tokio::sync::{mpsc, RwLock};
 use xepay::block::Block;
 use xepay::config::Config;
 use xepay::consensus::spec::{self, Network};
-use xepay::p2p::network::{spawn, NetworkCommand, NetworkConfig, PeerRegistry};
+use xepay::p2p::addnode;
+use xepay::p2p::network::{spawn_with_added_nodes, NetworkCommand, NetworkConfig, PeerRegistry};
 use xepay::rpc::{self, RpcServer};
 use xepay::storage;
 
@@ -139,6 +140,7 @@ async fn async_main(selected_network: Network, is_daemon_child: bool) {
 
     let chain_for_rpc = chain.clone();
     let cfg_for_rpc = config.clone();
+    let mut added_nodes_for_net = addnode::new_list();
     let rpc_registry = peer_registry.clone();
     let (rpc_shutdown, rpc_handle) = {
         let mut server = RpcServer::new(
@@ -149,11 +151,25 @@ async fn async_main(selected_network: Network, is_daemon_child: bool) {
             selected_network,
         );
         let flag = server.shutdown_flag();
+        added_nodes_for_net = server.added_nodes();
         let handle = tokio::task::spawn_blocking(move || server.listen());
         (flag, handle)
     };
 
-    let net_handle = spawn(net_config, chain.clone(), peer_registry, cmd_rx);
+    // `addnode=` lines of the configuration file fill the list at start.
+    for n in &config.addnode {
+        if let Err(e) = addnode::add(&added_nodes_for_net, n, selected_network.default_port()) {
+            eprintln!("[p2p] addnode={} ignored: {}", n, e);
+        }
+    }
+
+    let net_handle = spawn_with_added_nodes(
+        net_config,
+        chain.clone(),
+        peer_registry,
+        cmd_rx,
+        added_nodes_for_net,
+    );
 
     tokio::spawn(async move {
         match net_handle.await {

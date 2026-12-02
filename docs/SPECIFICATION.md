@@ -156,7 +156,7 @@ filled from a synced node with `xepay generatecheckpoints`.
 | Testnet | `-testnet` | 12255 | 12254 | `XTES` (58544553) | `~/.xepay-testnet` |
 | Regtest | `-regtest` | 18444 | 18443 | `XREG` (58524547) | `~/.xepay-regtest` |
 
-Genesis (message `XEPAY Genesis - 2026`; mined again for the Ed25519 hard fork, see `docs/HARD_FORK_ED25519.md`, and once more for the separation of genesis and rule parameters, see `docs/GENESIS_AND_RULES.md`):
+Genesis (message `XEPAY Genesis - 2026`; Ed25519 signatures, see `docs/HARD_FORK_ED25519.md`, and once more for the separation of genesis and rule parameters, see `docs/GENESIS_AND_RULES.md`):
 
 | Network | Timestamp (UTC) | Hash |
 |---|---|---|

@@ -15,6 +15,7 @@ use tokio::sync::{mpsc, RwLock};
 
 use crate::block::Block;
 use crate::blockchain::Blockchain;
+use crate::p2p::addnode::{self, AddedNodeList};
 use crate::p2p::addr_book::AddrBook;
 use crate::p2p::anchors::{self, Anchor, MAX_BLOCK_RELAY_ONLY_ANCHORS};
 use crate::p2p::banman::BanMan;
@@ -105,6 +106,12 @@ pub type PeerRegistry = Arc<Mutex<Vec<PeerInfo>>>;
 pub enum NetworkCommand {
     BroadcastBlock(String),
     BroadcastTransaction(String),
+    /// `addnode <node> onetry`: one connection attempt to the node string (`host:port`).
+    ConnectOnce(String),
+    /// `disconnectnode <address>`: close the connection to this `ip:port`.
+    DisconnectAddress(String),
+    /// `disconnectnode <nodeid>`: close the connection with this peer id.
+    DisconnectId(u64),
     Shutdown,
 }
 
@@ -177,9 +184,20 @@ pub struct Network {
     /// FIX (sync stall): when the last `getheaders` was sent to each peer.
     /// Used to avoid sending the same request on every tick.
     headers_requested_at: HashMap<u64, Instant>,
+    /// Nodes added with `addnode add` (shared with the RPC server). The network
+    /// loop keeps a connection open to each of them.
+    added_nodes: AddedNodeList,
+    /// When the added nodes are checked next.
+    next_added_at: Instant,
 }
 
 impl Network {
+    /// Use `list` as the list of added nodes (the RPC server edits the same list).
+    pub fn with_added_nodes(mut self, list: AddedNodeList) -> Self {
+        self.added_nodes = list;
+        self
+    }
+
     pub fn new(
         config: NetworkConfig,
         chain: Arc<RwLock<Blockchain>>,
@@ -233,6 +251,8 @@ impl Network {
             header_chain: Vec::new(),
             stalling_timeout: BASE_BLOCK_STALLING_TIMEOUT,
             headers_requested_at: HashMap::new(),
+            added_nodes: addnode::new_list(),
+            next_added_at: Instant::now() + Duration::from_secs(1),
         }
     }
 
@@ -279,6 +299,7 @@ impl Network {
                 last_tick = now;
             }
 
+            self.try_added_nodes().await;
             self.try_connect().await;
             self.try_feeler().await;
 
@@ -354,7 +375,75 @@ impl Network {
                     hash: txid,
                 }]);
             }
+            NetworkCommand::ConnectOnce(node) => {
+                self.connect_manual(&node).await;
+            }
+            NetworkCommand::DisconnectAddress(text) => {
+                let id = self.peer_manager.all_peers().iter().find_map(|p| {
+                    if p.addr.to_string().eq_ignore_ascii_case(&text) {
+                        Some(p.id)
+                    } else {
+                        None
+                    }
+                });
+                if let Some(id) = id {
+                    self.disconnect(id, "disconnectnode").await;
+                }
+            }
+            NetworkCommand::DisconnectId(id) => {
+                if self.peer_manager.get(id).is_some() {
+                    self.disconnect(id, "disconnectnode").await;
+                }
+            }
             NetworkCommand::Shutdown => {}
+        }
+    }
+
+    /// Resolve `node` (`host:port`) and try one connection to the first address
+    /// that is not connected yet. A manual connection does not use an automatic
+    /// outbound slot, and the attempt is cut off after 10 seconds so a dead host
+    /// can never hold up the network loop.
+    async fn connect_manual(&mut self, node: &str) {
+        let resolved = match tokio::time::timeout(Duration::from_secs(5), dns_seed::resolve_one(node)).await {
+            Ok(v) => v,
+            Err(_) => {
+                eprintln!("[p2p] addnode: resolving {} timed out", node);
+                return;
+            }
+        };
+        let connected: HashSet<SocketAddr> = self
+            .peer_manager
+            .all_peers()
+            .iter()
+            .filter(|p| p.state != PeerState::Disconnected && p.state != PeerState::Banned)
+            .map(|p| p.addr)
+            .collect();
+        let target = match resolved.iter().find(|a| !connected.contains(a)) {
+            Some(a) => *a,
+            None => return, // nothing to resolve to, or already connected
+        };
+        let asn = self.ip_to_asn(target.ip());
+        println!("[p2p] addnode: connecting to {} ({})", node, target);
+        if tokio::time::timeout(
+            Duration::from_secs(10),
+            self.attempt_connect(target, ConnectionType::Manual, asn),
+        )
+        .await
+        .is_err()
+        {
+            eprintln!("[p2p] addnode: connection attempt to {} timed out", target);
+        }
+    }
+
+    /// Keep a connection open to every node on the `addnode` list: a node that
+    /// is not connected is tried again every 15 seconds.
+    async fn try_added_nodes(&mut self) {
+        if Instant::now() < self.next_added_at {
+            return;
+        }
+        self.next_added_at = Instant::now() + Duration::from_secs(15);
+        for node in addnode::snapshot(&self.added_nodes) {
+            self.connect_manual(&node).await;
         }
     }
 
@@ -392,6 +481,7 @@ impl Network {
             .filter(|p| {
                 p.is_connected()
                     && (p.conn_type == ConnectionType::OutboundFullRelay
+                        || p.conn_type == ConnectionType::Manual
                         || p.conn_type == ConnectionType::Inbound)
             })
             .filter(|p| self.connections.contains_key(&p.id))
@@ -422,6 +512,7 @@ impl Network {
                 ConnectionType::OutboundBlockRelayOnly => "block-relay-only",
                 ConnectionType::Inbound => "inbound",
                 ConnectionType::Feeler => "feeler",
+                ConnectionType::Manual => "manual",
             };
             reg.push(PeerInfo {
                 id: peer.id,
@@ -706,7 +797,9 @@ impl Network {
             }
             if let Some(local) = self.local_addr {
                 if local.ip().is_unspecified() {
-                    if addr.port() == local.port() {
+                    if addr.port() == local.port()
+                        && (addr.ip().is_loopback() || addr.ip().is_unspecified())
+                    {
                         self.next_feeler_at = Instant::now() + self.config.feeler_interval;
                         return;
                     }
@@ -751,7 +844,13 @@ impl Network {
         }
         if let Some(local) = self.local_addr {
             if local.ip().is_unspecified() {
-                if addr.port() == local.port() {
+                // BUG FIX: a listener on 0.0.0.0:<port> must only refuse to dial
+                // ITSELF (loopback or unspecified target on its own port). It used to
+                // refuse EVERY remote peer on the default port, so a default node could
+                // never connect out to a seed or an added node on that port.
+                if addr.port() == local.port()
+                    && (addr.ip().is_loopback() || addr.ip().is_unspecified())
+                {
                     return;
                 }
             } else if addr.ip() == local.ip() && addr.port() == local.port() {
@@ -1619,6 +1718,7 @@ impl Network {
             .filter(|p| {
                 p.is_connected()
                     && (p.conn_type == ConnectionType::OutboundFullRelay
+                        || p.conn_type == ConnectionType::Manual
                         || p.conn_type == ConnectionType::Inbound)
             })
             .filter(|p| self.connections.contains_key(&p.id))
@@ -1843,8 +1943,19 @@ pub fn spawn(
     peer_registry: PeerRegistry,
     command_rx: mpsc::Receiver<NetworkCommand>,
 ) -> tokio::task::JoinHandle<Result<(), String>> {
+    spawn_with_added_nodes(config, chain, peer_registry, command_rx, addnode::new_list())
+}
+
+/// Like `spawn`, with the list of added nodes shared with the RPC server.
+pub fn spawn_with_added_nodes(
+    config: NetworkConfig,
+    chain: Arc<RwLock<Blockchain>>,
+    peer_registry: PeerRegistry,
+    command_rx: mpsc::Receiver<NetworkCommand>,
+    added_nodes: AddedNodeList,
+) -> tokio::task::JoinHandle<Result<(), String>> {
     tokio::spawn(async move {
-        let mut net = Network::new(config, chain, peer_registry, command_rx);
+        let mut net = Network::new(config, chain, peer_registry, command_rx).with_added_nodes(added_nodes);
         net.run().await
     })
 }

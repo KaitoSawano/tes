@@ -35,5 +35,5 @@ current key by scanning the key chain.
 
 ## Hard fork
 
-Replacing ML-DSA-65 by Ed25519 changes the consensus rules, so it is a hard
-fork with a new genesis block. See `docs/HARD_FORK_ED25519.md`.
+The signature scheme is part of the genesis commitment (`SIGNATURE_ALGO`), so
+changing it is a hard fork with a new genesis block. See `docs/GENESIS_AND_RULES.md`.

@@ -185,6 +185,49 @@ pub fn rules_latest() -> RuleSet {
     rules_at(u64::MAX)
 }
 
+/// The reward segment that contains `height`: `(start, interval)`. The first
+/// segment starts at block 0 with the base era length; every schedule entry
+/// that has activated starts a new segment with ITS era length. A reward era
+/// never gets re-measured from block 0 when the era length changes, so a
+/// soft fork cannot make past reductions disappear (which would raise the
+/// reward and break the supply cap).
+pub fn reward_segment_in(schedule: &[RuleEra], height: u64) -> (u64, u64) {
+    let mut start: u64 = 0;
+    let mut interval = BASE_RULES.subsidy_halving_interval;
+    for era in schedule {
+        if era.activation_height > height {
+            break;
+        }
+        start = era.activation_height;
+        interval = era.rules.subsidy_halving_interval;
+    }
+    (start, interval.max(1))
+}
+
+/// Number of reward reductions that have happened at `height` according to
+/// `schedule` (the era number). Reductions fall on `start + k * interval` inside
+/// a segment (k >= 1); a boundary between two segments is a reduction only when
+/// the old segment ends exactly on one.
+pub fn reward_reductions_in(schedule: &[RuleEra], height: u64) -> u64 {
+    let mut steps: u64 = 0;
+    let mut start: u64 = 0;
+    let mut interval = BASE_RULES.subsidy_halving_interval.max(1);
+    for era in schedule {
+        if era.activation_height > height {
+            break;
+        }
+        steps = steps.saturating_add(era.activation_height.saturating_sub(start) / interval);
+        start = era.activation_height;
+        interval = era.rules.subsidy_halving_interval.max(1);
+    }
+    steps.saturating_add(height.saturating_sub(start) / interval)
+}
+
+/// Reward reductions at `height` on the running network.
+pub fn reward_reductions_at(height: u64) -> u64 {
+    reward_reductions_in(rule_schedule(), height)
+}
+
 /// Maximum transactions per block at `height`.
 pub fn max_tx_per_block_at(height: u64) -> usize {
     rules_at(height).max_tx_per_block
