@@ -50,8 +50,12 @@ This guide will help you build, configure, and run an XEPAY node from source.
     network=regtest
     port=18444
     rpcport=18443
-    rpcuser=your_rpc_user
-    rpcpassword=your_secure_password
+
+The file is optional (the node does not create it); every setting has a default.
+RPC uses the cookie file in the data directory, so no password is needed.
+To log in with a name and password instead, add `rpcuser=` and `rpcpassword=`
+(or pass `-rpcuser=` / `-rpcpassword=`); the `xepay` client then uses them too.
+Command line options such as `-rpcport=` override the file.
 
 ## 10. Manual Reindex
 

@@ -53,6 +53,9 @@ impl RpcResponse {
     }
 }
 
+/// Largest accepted RPC request body (bytes).
+const MAX_RPC_BODY: usize = 32 * 1024 * 1024;
+
 fn get_or_create_cookie() -> std::io::Result<String> {
     let path = datadir::cookie_path();
     if let Ok(data) = std::fs::read_to_string(&path) {
@@ -93,7 +96,13 @@ pub fn call(method: &str, params: Vec<Value>) -> std::io::Result<RpcResponse> {
 pub fn call_at(cfg: &Config, method: &str, params: Vec<Value>) -> std::io::Result<RpcResponse> {
     let mut stream = TcpStream::connect(&cfg.rpc_addr)?;
 
-    let auth = match read_cookie_for_client() {
+    // With rpcpassword set the client logs in with it, otherwise with the cookie.
+    let login = if cfg.rpc_password.is_empty() {
+        read_cookie_for_client()
+    } else {
+        Ok(crate::rpc_auth::basic_header(&cfg.rpc_user, &cfg.rpc_password))
+    };
+    let auth = match login {
         Ok(c) => c,
         Err(_) => {
             return Err(std::io::Error::new(
@@ -239,6 +248,8 @@ struct RpcState {
     shutdown: Arc<AtomicBool>,
     interrupt: Arc<AtomicBool>,
     cookie: String,
+    /// `Authorization` value of the `rpcuser` / `rpcpassword` login, if one is set.
+    basic_auth: Option<String>,
     wallet_password: Arc<RwLock<Option<String>>>,
     peer_registry: PeerRegistry,
     network_cmd_tx: mpsc::Sender<NetworkCommand>,
@@ -268,10 +279,19 @@ impl RpcServer {
         let is_local = cfg.rpc_addr.starts_with("127.0.0.1") || cfg.rpc_addr.starts_with("localhost");
         if !is_local {
             panic!(
-                "SECURITY ERROR: RPC is bound to {} but cookie authentication is only safe for local connections. Use an SSH tunnel or a reverse proxy with TLS for remote access.",
+                "SECURITY ERROR: RPC is bound to {} but password and cookie authentication are only safe for local connections. Use an SSH tunnel or a reverse proxy with TLS for remote access.",
                 cfg.rpc_addr
             );
         }
+
+        if let Err(e) = crate::rpc_auth::validate(&cfg.rpc_user, &cfg.rpc_password) {
+            panic!("Invalid RPC login: {}", e);
+        }
+        let basic_auth = if cfg.rpc_password.is_empty() {
+            None
+        } else {
+            Some(crate::rpc_auth::basic_header(&cfg.rpc_user, &cfg.rpc_password))
+        };
 
         let cookie = match get_or_create_cookie() {
             Ok(c) => c,
@@ -284,6 +304,7 @@ impl RpcServer {
             shutdown: Arc::new(AtomicBool::new(false)),
             interrupt: Arc::new(AtomicBool::new(false)),
             cookie,
+            basic_auth,
             wallet_password: Arc::new(RwLock::new(None)),
             peer_registry,
             network_cmd_tx,
@@ -306,6 +327,9 @@ impl RpcServer {
         let _ = listener.set_nonblocking(true);
         println!("[rpc] listening on {}", self.rpc_addr);
         println!("[rpc] authentication: cookie file at {}", datadir::as_str(&datadir::cookie_path()));
+        if self.state.basic_auth.is_some() {
+            println!("[rpc] authentication: rpcuser / rpcpassword are accepted too");
+        }
 
         loop {
             if self.state.shutdown.load(Ordering::SeqCst) {
@@ -362,9 +386,23 @@ impl RpcHandler {
             }
         }
 
-        if auth_header != self.state.cookie {
+        // Both comparisons always run and take the same time for any input.
+        let cookie_ok = crate::rpc_auth::ct_eq(auth_header.as_bytes(), self.state.cookie.as_bytes());
+        let login_ok = match &self.state.basic_auth {
+            Some(b) => crate::rpc_auth::ct_eq(auth_header.as_bytes(), b.as_bytes()),
+            None => false,
+        };
+        if !(cookie_ok || login_ok) {
             let resp = RpcResponse::err("RPC authentication failed");
             write_http_response(stream, 401, &resp)?;
+            return Ok(());
+        }
+
+        // A request body is a JSON call: refuse a size that is only meant to
+        // make the node reserve memory.
+        if content_length > MAX_RPC_BODY {
+            let resp = RpcResponse::err("request too large");
+            write_http_response(stream, 400, &resp)?;
             return Ok(());
         }
 

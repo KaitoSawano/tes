@@ -50,7 +50,7 @@ fn main() {
                 println!("  -pid=<file>           PID file (default: xepayd.pid in the data directory)");
                 println!("  -rpcport=<port>       RPC port (default: 7554 mainnet, 12254 testnet)");
                 println!("  -rpcbind=<addr>       RPC address (host:port, or an IP that keeps the RPC port)");
-                println!("  -rpcuser=<user>, -rpcpassword=<password>   RPC credentials");
+                println!("  -rpcuser=<user>, -rpcpassword=<password>   RPC login (the cookie file keeps working)");
                 println!("  -port=<port>          P2P port (default: 7555 mainnet, 12255 testnet)");
                 println!("  -bind=<addr:port>     P2P listen address (-listen= works too)");
                 println!("  -addnode=<host[:port]>   keep a connection to this node (repeatable)");
@@ -119,6 +119,10 @@ fn main() {
 
 async fn async_main(selected_network: Network, is_daemon_child: bool) {
     let config = Config::load_or_default();
+    if let Err(e) = xepay::rpc_auth::validate(&config.rpc_user, &config.rpc_password) {
+        eprintln!("error: {}", e);
+        std::process::exit(1);
+    }
     println!("[config] network      : {}", config.network.name());
     println!("[config] rpc_addr     : {}", config.rpc_addr);
     println!("[config] listen_addr  : {}", config.listen_addr);
@@ -126,13 +130,10 @@ async fn async_main(selected_network: Network, is_daemon_child: bool) {
     println!("[config] mining_addr  : {}", config.mining_address);
     println!("[config] location     : {}", Config::default_path());
 
+    // Like the reference node, no configuration file is created: every
+    // setting has a default and the file is optional (RPC uses the cookie).
     if !std::path::Path::new(&Config::default_path()).exists() {
-        // The new file holds the defaults, not the command line options.
-        let _ = Config::load_without_overrides().save_default();
-        println!(
-            "[config] configuration file created at {}",
-            Config::default_path()
-        );
+        println!("[config] no configuration file, using the defaults");
     }
 
     let _ = Block::genesis();
@@ -181,7 +182,7 @@ async fn async_main(selected_network: Network, is_daemon_child: bool) {
 
     let chain_for_rpc = chain.clone();
     let cfg_for_rpc = config.clone();
-    let mut added_nodes_for_net = addnode::new_list();
+    let added_nodes_for_net;
     let rpc_registry = peer_registry.clone();
     let (rpc_shutdown, rpc_handle) = {
         let mut server = RpcServer::new(

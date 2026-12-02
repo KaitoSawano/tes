@@ -13,7 +13,10 @@ use std::sync::{Mutex, MutexGuard};
 pub struct Config {
     pub network: Network,
     pub rpc_addr: String,
+    /// `rpcuser` / `rpcpassword`: RPC login next to the cookie file (empty = cookie only).
+    #[serde(default)]
     pub rpc_user: String,
+    #[serde(default)]
     pub rpc_password: String,
     pub listen_addr: String,
     pub bootstrap: Vec<String>,
@@ -31,8 +34,8 @@ impl Config {
         Config {
             network,
             rpc_addr: format!("127.0.0.1:{}", network.default_rpc_port()),
-            rpc_user: "xepay".to_string(),
-            rpc_password: "rahasia".to_string(),
+            rpc_user: String::new(),
+            rpc_password: String::new(),
             listen_addr: format!("0.0.0.0:{}", network.default_port()),
             bootstrap: Vec::new(),
             addnode: Vec::new(),
@@ -105,6 +108,8 @@ impl Config {
             }
             // The port keeps the host that is set already (`rpcbind`).
             "rpcport" => cfg.rpc_addr = with_port(&cfg.rpc_addr, "127.0.0.1", value),
+            "rpcuser" => cfg.rpc_user = value.to_string(),
+            "rpcpassword" => cfg.rpc_password = value.to_string(),
             "rpcbind" => {
                 // `host:port`, or a bare IP address that keeps the current port.
                 cfg.rpc_addr = match value.parse::<std::net::IpAddr>() {
@@ -118,8 +123,6 @@ impl Config {
                     Err(_) => value.to_string(),
                 };
             }
-            "rpcuser" => cfg.rpc_user = value.to_string(),
-            "rpcpassword" => cfg.rpc_password = value.to_string(),
             "port" => cfg.listen_addr = with_port(&cfg.listen_addr, "0.0.0.0", value),
             "listen" => cfg.listen_addr = normalize_listen_addr(value),
             "bootstrap" => cfg.bootstrap.push(value.to_string()),
@@ -145,8 +148,10 @@ impl Config {
         out.push_str("# XEPAY configuration\n");
         out.push_str(&format!("network={}\n", self.network.name()));
         out.push_str(&format!("rpcport={}\n", rpcport));
-        out.push_str(&format!("rpcuser={}\n", self.rpc_user));
-        out.push_str(&format!("rpcpassword={}\n", self.rpc_password));
+        if !self.rpc_password.is_empty() {
+            out.push_str(&format!("rpcuser={}\n", self.rpc_user));
+            out.push_str(&format!("rpcpassword={}\n", self.rpc_password));
+        }
         out.push_str(&format!("port={}\n", port));
         out.push_str(&format!("listen={}\n", self.listen_addr));
         out.push_str(&format!("miningaddress={}\n", self.mining_address));

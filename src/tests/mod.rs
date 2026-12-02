@@ -31,3 +31,4 @@ mod mempool_overdraft_test;
 mod uncle_test;
 mod addnode_test;
 mod cli_options_test;
+mod rpc_auth_test;

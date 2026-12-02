@@ -15,6 +15,7 @@ pub mod ed25519;
 pub mod p2p;
 pub mod pow;
 pub mod rpc;
+pub mod rpc_auth;
 pub mod storage;
 pub mod transaction;
 pub mod utils;

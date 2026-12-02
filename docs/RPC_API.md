@@ -1,8 +1,10 @@
 # XEPAY RPC API Reference
 
 JSON-RPC over HTTP. Authentication uses the cookie file of the network
-(`~/.xepay/.cookie`, `~/.xepay-testnet/.cookie`, `~/.xepay-regtest/.cookie`) or
-`rpcuser` / `rpcpassword` from `xepay.conf`. Every method below is available through
+(`~/.xepay/.cookie`, `~/.xepay-testnet/.cookie`, `~/.xepay-regtest/.cookie`),
+which the node creates at start, or `rpcuser` / `rpcpassword` (HTTP Basic) from
+`xepay.conf` or the command line (`-rpcuser=`, `-rpcpassword=`). The cookie keeps
+working when a password is set. The RPC port accepts local connections only. Every method below is available through
 the `xepay` command line client (`xepay help`).
 
 ## Blockchain
