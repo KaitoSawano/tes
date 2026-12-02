@@ -34,7 +34,7 @@ use crate::transaction::Transaction; // Genesis transactions and the key encodin
 // The message embedded in the genesis coinbase transaction.
 pub const GENESIS_MESSAGE: &str = "XEPAY Genesis - 2026";
 // The secret embedded in the genesis secret transaction.
-pub const GENESIS_SECRET: &str = "ID Today 15/Nov/2026 Aldianokto, Chaos in the Treasury, Order in the Code";
+pub const GENESIS_SECRET: &str = "ID Today 1/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code";
 
 // ----------------------------------------------------------------------
 // Genesis output script (P2PK, same format as the reference implementation)
@@ -59,7 +59,7 @@ pub const GENESIS_OUTPUT_SCRIPT: &str =
 // ----------------------------------------------------------------------
 
 // The mainnet genesis timestamp (in milliseconds).
-pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
+pub const GENESIS_TIMESTAMP: u128 = 1796119200000;
 
 // The expected mainnet genesis hash.
 //
@@ -68,59 +68,59 @@ pub const GENESIS_TIMESTAMP: u128 = 1794733780684;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "00000f02b39d7bfce91e051ded6f55d66460ded039693f1057af0b64e420507b";
+    "00000957514c2518bd0179488980dcc979be4f883141b2b24b2a52933586b781";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
-    "6f011db91548cd152d9c0165bbb9abfb464e5e5ef805806b38d9eb2dad43c2cb";
+    "b7cc9d0b031ca2cb34ed5db3569381ff23c31c627604d057f051e5c4d1412476";
 
 // The expected mainnet genesis timestamp.
-pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733780684;
+pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1796119200000;
 
 // The expected mainnet genesis nonce.
-pub const EXPECTED_GENESIS_NONCE: u64 = 1404039;
+pub const EXPECTED_GENESIS_NONCE: u64 = 528605;
 
 // ----------------------------------------------------------------------
 // Testnet genesis
 // ----------------------------------------------------------------------
 
 // The testnet genesis timestamp (in milliseconds).
-pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1794733932120;
+pub const TESTNET_GENESIS_TIMESTAMP: u128 = 1796122800000;
 
 // The expected testnet genesis hash.
 pub const TESTNET_EXPECTED_GENESIS_HASH: &str =
-    "000000893a8c2c2515e08cc6cff1cde7c840817867b1fd625e10d744a0b0c60e";
+    "00000dba0082c22789c52a759b962c0e62060cd053979f9bfaeaeb73f1209c2b";
 
 // The expected testnet genesis merkle root.
 pub const TESTNET_EXPECTED_GENESIS_MERKLE_ROOT: &str =
-    "6f011db91548cd152d9c0165bbb9abfb464e5e5ef805806b38d9eb2dad43c2cb";
+    "b7cc9d0b031ca2cb34ed5db3569381ff23c31c627604d057f051e5c4d1412476";
 
 // The expected testnet genesis timestamp.
-pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794733932120;
+pub const TESTNET_EXPECTED_GENESIS_TIMESTAMP: u128 = 1796122800000;
 
 // The expected testnet genesis nonce.
-pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 232617;
+pub const TESTNET_EXPECTED_GENESIS_NONCE: u64 = 3189462;
 
 // ----------------------------------------------------------------------
 // Regtest genesis
 // ----------------------------------------------------------------------
 
 // The regtest genesis timestamp (in milliseconds).
-pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1794734004433;
+pub const REGTEST_GENESIS_TIMESTAMP: u128 = 1796126400000;
 
 // The expected regtest genesis hash.
 pub const REGTEST_EXPECTED_GENESIS_HASH: &str =
-    "038ce35e3efd5996c87a2a08bac7a7cef58c16214376fb8965975ff2eac93ebc";
+    "64170e4bd0a468b31dd1a81ca1f082a1a909293e7a1d09f129350f98c007a0e2";
 
 // The expected regtest genesis merkle root.
 pub const REGTEST_EXPECTED_GENESIS_MERKLE_ROOT: &str =
-    "6f011db91548cd152d9c0165bbb9abfb464e5e5ef805806b38d9eb2dad43c2cb";
+    "b7cc9d0b031ca2cb34ed5db3569381ff23c31c627604d057f051e5c4d1412476";
 
 // The expected regtest genesis timestamp.
-pub const REGTEST_EXPECTED_GENESIS_TIMESTAMP: u128 = 1794734004433;
+pub const REGTEST_EXPECTED_GENESIS_TIMESTAMP: u128 = 1796126400000;
 
 // The expected regtest genesis nonce.
-pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 2;
+pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 1;
 
 // ----------------------------------------------------------------------
 // Genesis roots (the same on every network: they only depend on the genesis
@@ -128,10 +128,10 @@ pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 2;
 // ----------------------------------------------------------------------
 
 // The expected genesis transaction root (Merkle root over the domain separated txids).
-pub const EXPECTED_GENESIS_TRANSACTION_ROOT: &str = "8557a994436b0aaefdac44d7217f7fbbe22fa8721f86c4d24cbb319b2e3c5c3c";
+pub const EXPECTED_GENESIS_TRANSACTION_ROOT: &str = "7211d6d0ec0c6283751b2bc4b28f3979e00b8775bb04b254a7c35f495d04dc14";
 
 // The expected genesis receipt root (Merkle root over the genesis receipts).
-pub const EXPECTED_GENESIS_RECEIPT_ROOT: &str = "7df3c0367f08655b671f97613a5ee5e876abff3fcdf9693e2bc107d7ffebe9f4";
+pub const EXPECTED_GENESIS_RECEIPT_ROOT: &str = "60f687fd5ff84608ca1fb5d1f68e934a223fda2083776e9e6f6b7fb4a60758c7";
 
 // The expected genesis state root (commitment to the genesis state: the single
 // GENESIS account that holds the initial reward).
@@ -233,7 +233,7 @@ pub const GENESIS_MINED_FOR: &str = "GENESIS";
 pub const GENESIS_SIZE_PADDING: u64 = 256;
 
 /// Version tag of the genesis commitment format (signature sizes, key
-/// encoding, proof-of-work limit, Bech32 prefix, block time, difficulty interval
+/// encoding, proof-of-work limit, Bech32 prefix, block time
 /// and the four header roots were added; the reward era length and era count
 /// were removed because they are rule parameters).
 pub const GENESIS_COMMITMENT_TAG: &str = "xepay-genesis";
@@ -243,9 +243,9 @@ pub const GENESIS_COMMITMENT_TAG: &str = "xepay-genesis";
 /// alter the genesis block.
 pub fn genesis_mined_at_for(network: Network) -> &'static str {
     match network {
-        Network::Main => "2026-11-15 09:09:40",
-        Network::Test => "2026-11-15 09:12:12",
-        Network::Regtest => "2026-11-15 09:13:24",
+        Network::Main => "2026-12-01 10:00:00",
+        Network::Test => "2026-12-01 11:00:00",
+        Network::Regtest => "2026-12-01 12:00:00",
     }
 }
 

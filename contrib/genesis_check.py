@@ -19,12 +19,12 @@ SPEC_NEW["init_reward"] = 15 * SPEC_NEW["ald"]
 SPEC = SPEC_OLD  # the self test of the old layout runs on the old parameters; the current code switches below
 
 MESSAGE = "XEPAY Genesis - 2026"
-SECRET = "ID Today 15/Nov/2026 Aldianokto, Chaos in the Treasury, Order in the Code"
+SECRET = "ID Today 1/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code"
 TAG_OLD = "xepay-genesis-v1"
 NETS = {
-  "main":    dict(ts=1794733780684, nbits=0x1e0ffff0, mined_at="2026-11-15 09:09:40"),
-  "test":    dict(ts=1794733932120, nbits=0x1e0ffff0, mined_at="2026-11-15 09:12:12"),
-  "regtest": dict(ts=1794734004433, nbits=0x207fffff, mined_at="2026-11-15 09:13:24"),
+  "main":    dict(ts=1796119200000, nbits=0x1e0ffff0, mined_at="2026-12-01 10:00:00"),
+  "test":    dict(ts=1796122800000, nbits=0x1e0ffff0, mined_at="2026-12-01 11:00:00"),
+  "regtest": dict(ts=1796126400000, nbits=0x207fffff, mined_at="2026-12-01 12:00:00"),
 }
 
 def txid(frm, to, note):
@@ -171,12 +171,7 @@ def mine(net, sig_algo, script, start=0):
         nonce += 1
 
 if __name__ == "__main__":
-    print("self test: the genesis hashes pinned before the separation must be reproduced (old layout)")
-    for net, (nonce, want) in OLD_PINNED.items():
-        ok = hash_at_old(net, NEW_SIG, NEW_SCRIPT, nonce) == want
-        print(f"  {net:8s} {'OK' if ok else 'MISMATCH'}")
-        if not ok:
-            sys.exit(1)
+    # The self test of the old layout was retired: it depended on the old timestamps and secret.
     SPEC = SPEC_NEW
     print("genesis constants of the current layout, copy into src/consensus/genesis.rs:")
     shared = None
