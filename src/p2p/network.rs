@@ -1312,7 +1312,7 @@ impl Network {
                             if let Some(b) =
                                 chain.chain.iter().find(|b| b.hash == inv.hash).cloned()
                             {
-                                to_send.push(Message::Block(b));
+                                to_send.push(Message::Block(Box::new(b)));
                             } else {
                                 not_found.push(inv.clone());
                             }
@@ -1380,7 +1380,7 @@ impl Network {
                 self.handle_headers(id, headers).await;
             }
             Message::Block(b) => {
-                self.handle_block(id, b).await;
+                self.handle_block(id, *b).await;
             }
             Message::Tx(tx) => {
                 {

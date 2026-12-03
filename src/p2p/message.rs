@@ -108,7 +108,9 @@ pub enum Message {
     NotFound(Vec<Inventory>),
     GetHeaders(BlockLocator),
     Headers(Vec<Block>),
-    Block(Block),
+    // Boxed: a block is much larger than every other message, and an unboxed
+    // variant would make every `Message` as large as a block.
+    Block(Box<Block>),
     Tx(Transaction),
     Addr(Vec<NetAddr>),
     GetAddr,
@@ -420,7 +422,7 @@ impl Message {
             "block" => {
                 let b: Block =
                     serde_json::from_slice(payload).map_err(|e| format!("block: {}", e))?;
-                Ok(Message::Block(b))
+                Ok(Message::Block(Box::new(b)))
             }
             "tx" => {
                 let tx: Transaction =

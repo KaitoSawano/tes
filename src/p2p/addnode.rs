@@ -7,9 +7,9 @@
 //! It works like the Bitcoin Core `addnode` RPC:
 //!
 //! * `add`    puts the node on the list. The node keeps trying to stay connected to
-//!            every listed node (it reconnects after a disconnect).
+//!   every listed node (it reconnects after a disconnect).
 //! * `remove` takes the node off the list. An existing connection is NOT closed
-//!            (use `disconnectnode` for that).
+//!   (use `disconnectnode` for that).
 //! * `onetry` tries ONE connection now and does not put the node on the list.
 //!
 //! A node is `host`, `host:port`, `a.b.c.d`, `a.b.c.d:port`, `[v6]` or `[v6]:port`;

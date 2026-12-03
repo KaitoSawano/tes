@@ -278,7 +278,10 @@ fn nbits_after_a_boundary_follow_the_branch_that_is_asked_about() {
     let act = rules::xephash_activation_height();
     let i = spec::RETARGET_INTERVAL_BLOCKS;
     let tip = act + i; // the retarget boundary
-    let start = rules::xephash_start_nbits();
+    // Start from a value that has room to ease. The real start value is the
+    // PoW limit, which can never get easier (that case is covered by
+    // `retarget_never_exceeds_the_pow_limit`).
+    let start = START;
 
     // Branch A: blocks twice as fast as intended; branch B: twice as slow.
     let fast = |h: u64| -> Option<u128> { Some(h as u128 * 7_500) };

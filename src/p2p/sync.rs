@@ -301,7 +301,7 @@ impl SyncState {
 
     /// Register a peer for sync tracking.
     pub fn register_peer(&mut self, peer_id: u64) {
-        self.peer_states.entry(peer_id).or_insert_with(PeerSyncState::new);
+        self.peer_states.entry(peer_id).or_default();
     }
 
     /// Remove a peer and release its in-flight requests back to the global pool.
