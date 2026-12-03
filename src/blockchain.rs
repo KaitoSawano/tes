@@ -1362,19 +1362,51 @@ impl Blockchain {
         Ok(nonce)
     }
 
-    /// Difficulty after the retarget at `height`: measures the time the last
-    /// `interval` blocks took (median-time-past at both ends, so single
-    /// timestamps cannot skew it) and applies `compute_retarget`.
-    fn retarget_window(&self, height: u64, interval: u64, timespan: u64, current: u32) -> u32 {
-        let h = height as usize; // index of the last block of the window
-        let n = interval as usize; // window length in blocks
-        if h < n || h >= self.chain.len() {
-            return current; // not enough history loaded
+    /// The `nbits` the block after `tip` must carry, computed from a VIEW of a
+    /// branch: `ts_at(i)` gives the timestamp (milliseconds) of block `i` of
+    /// that branch. The active chain uses its own blocks (`adjust_difficulty`);
+    /// a side branch passes a view that follows the branch (so a fork right at
+    /// a retarget boundary can be verified and, if it is heavier, adopted).
+    ///
+    /// The window is measured with the median-time-past at both ends, so single
+    /// timestamps cannot skew it, and `compute_retarget` applies the 0.25x-4x clamp.
+    pub fn nbits_after_view(
+        tip: u64,
+        tip_nbits: u32,
+        ts_at: &dyn Fn(u64) -> Option<u128>,
+    ) -> u32 {
+        let net = spec::current_network();
+        if net == spec::Network::Regtest {
+            return net.genesis_nbits(); // regtest never retargets
         }
-        let last_mtp = self.median_time_past_at(h); // time at the end of the window
-        let first_mtp = self.median_time_past_at(h - n); // time at its start
-        let actual = last_mtp.saturating_sub(first_mtp) as u64;
-        compute_retarget(current, actual, timespan)
+        if tip.saturating_add(1) == rules::xephash_activation_height() {
+            // The first Xephash block restarts the difficulty.
+            return rules::xephash_start_nbits();
+        }
+        if !rules::retarget_after(tip) {
+            return tip_nbits;
+        }
+        // The window is the retarget interval of the segment `tip` is in (see
+        // `rules::retarget_segment_in`); its target time is that many block
+        // times (the block time in force at `tip`).
+        let interval = rules::retarget_interval_at(tip);
+        let timespan = interval.saturating_mul(rules::target_spacing_at(tip));
+        if tip < interval {
+            return tip_nbits; // not enough history
+        }
+        let median_time_past = |height: u64| -> Option<i64> {
+            let mut times: Vec<i64> = Vec::with_capacity(11);
+            for i in height.saturating_sub(10)..=height {
+                times.push((ts_at(i)? / 1000) as i64);
+            }
+            times.sort();
+            Some(times[times.len() / 2])
+        };
+        let (last, first) = match (median_time_past(tip), median_time_past(tip - interval)) {
+            (Some(l), Some(f)) => (l, f),
+            _ => return tip_nbits, // history not available
+        };
+        compute_retarget(tip_nbits, last.saturating_sub(first) as u64, timespan)
     }
 
     /// Recompute `self.nbits` purely from the chain (idempotent): correct
@@ -1394,51 +1426,15 @@ impl Blockchain {
     /// O(1) per block. (Walking all windows from genesis would cost one
     /// retarget per 2,400 blocks of history on every connected block.)
     pub fn adjust_difficulty(&mut self) {
-        let net = spec::current_network();
-        let genesis_nbits = net.genesis_nbits();
-        if net == spec::Network::Regtest {
-            self.nbits = genesis_nbits; // regtest never retargets
-            return;
-        }
         let tip = self.height();
-        let activation = rules::xephash_activation_height();
         let tip_nbits = match self.chain.last() {
             Some(b) => b.nbits,
-            None => genesis_nbits,
+            None => spec::current_network().genesis_nbits(),
         };
-        self.nbits = if tip.saturating_add(1) == activation {
-            // The first Xephash block restarts the difficulty.
-            rules::xephash_start_nbits()
-        } else if !rules::retarget_after(tip) {
-            tip_nbits
-        } else {
-            // The window is the retarget interval of the segment `tip` is in
-            // (see `rules::retarget_segment_in`), and its target time is that
-            // many block times (the block time in force at `tip`). The same rule applies before and after the
-            // Xephash activation; only the start of the segment differs.
-            let interval = rules::retarget_interval_at(tip);
-            self.retarget_window(
-                tip,
-                interval,
-                interval.saturating_mul(rules::target_spacing_at(tip)),
-                tip_nbits,
-            )
-        };
-    }
-
-    fn median_time_past_at(&self, height: usize) -> i64 {
-        let start = height.saturating_sub(10);
-        let mut timestamps: Vec<i64> = self.chain[start..=height]
-            .iter()
-            .map(|b| (b.timestamp / 1000) as i64)
-            .collect();
-
-        if timestamps.is_empty() {
-            return 0;
-        }
-
-        timestamps.sort();
-        timestamps[timestamps.len() / 2]
+        let chain = &self.chain;
+        self.nbits = Blockchain::nbits_after_view(tip, tip_nbits, &|i| {
+            chain.get(i as usize).map(|b| b.timestamp)
+        });
     }
 
     pub fn is_valid(&mut self) -> bool {

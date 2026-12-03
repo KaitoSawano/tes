@@ -266,3 +266,32 @@ fn retarget_interval_change_starts_a_new_segment() {
     // Old heights keep their old answers.
     assert!(r::retarget_after_in(&schedule, xa, base));
 }
+
+// A fork right at a retarget boundary: the nbits of the block after the
+// boundary depend on the BRANCH (its own timestamps), not on the active chain.
+// The view lets a side branch be verified like the active chain.
+#[test]
+fn nbits_after_a_boundary_follow_the_branch_that_is_asked_about() {
+    if spec::current_network() == spec::Network::Regtest {
+        return; // regtest never retargets
+    }
+    let act = rules::xephash_activation_height();
+    let i = spec::RETARGET_INTERVAL_BLOCKS;
+    let tip = act + i; // the retarget boundary
+    let start = rules::xephash_start_nbits();
+
+    // Branch A: blocks twice as fast as intended; branch B: twice as slow.
+    let fast = |h: u64| -> Option<u128> { Some(h as u128 * 7_500) };
+    let slow = |h: u64| -> Option<u128> { Some(h as u128 * 30_000) };
+    let a = Blockchain::nbits_after_view(tip, start, &fast);
+    let b = Blockchain::nbits_after_view(tip, start, &slow);
+    assert!((target_ratio(start, a) - 0.5).abs() < 0.01, "fast branch must get harder");
+    assert!((target_ratio(start, b) - 2.0).abs() < 0.01, "slow branch must get easier");
+    assert_ne!(a, b);
+
+    // Off the boundary the difficulty simply carries over.
+    assert_eq!(Blockchain::nbits_after_view(tip + 1, start, &fast), start);
+    // Missing history (a side block that is not known) never panics.
+    let none = |_h: u64| -> Option<u128> { None };
+    assert_eq!(Blockchain::nbits_after_view(tip, start, &none), start);
+}

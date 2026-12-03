@@ -659,7 +659,7 @@ impl SyncState {
         // not the side branch. They are re-run in `reorganize` and in
         // `drain_orphans` right before the block is applied, when the
         // state has already been rolled back to the ancestor.
-        if let Err(e) = validate_block_structural(chain, &parent, &block) {
+        if let Err(e) = validate_block_structural(chain, &parent, &block, &sync_state.side_chain_pool) {
             return Ok(BlockOutcome::Invalid {
                 code: e.code,
                 message: e.message,
@@ -778,7 +778,7 @@ impl SyncState {
             Some(b) => b.clone(), // copy of the real parent block on our chain
             None => return Err("reorg rejected: ancestor block not found".into()), // cannot happen, checked above
         };
-        if let Err(e) = validate_block_structural(chain, &ancestor_block, &new_block) {
+        if let Err(e) = validate_block_structural(chain, &ancestor_block, &new_block, &HashMap::new()) {
             // Reject the forged / invalid block with its error code.
             return Err(format!(
                 "reorg block {} rejected: [{}] {}",
@@ -874,6 +874,7 @@ fn validate_block_structural(
     chain: &Blockchain,
     parent: &Block,
     block: &Block,
+    side_pool: &HashMap<String, Block>,
 ) -> Result<(), validation::ValidationError> {
     validation::rule_block_version(block)?;
     validation::rule_block_index_sequential(parent, block)?;
@@ -896,33 +897,71 @@ fn validate_block_structural(
     validation::rule_block_checkpoint(block)?;
     validation::rule_block_chainwork(parent, block)?;
 
-    // The nbits of a side-branch block must match its parent, except at
-    // an adjustment boundary where the nbits changes after the parent is
-    // pushed. At a boundary, the child would need the nbits produced by
-    // applying the adjustment to the view ending at the parent, which
-    // is not available here. Reject the block instead of accepting an
-    // unverified nbits.
-    if crate::consensus::rules::nbits_may_change_after(parent.index) {
-        return Err(validation::ValidationError::new(
-            "E901",
-            format!(
-                "block {} extends an adjustment boundary at height {}; \
-                 side-branch nbits at a boundary is not supported",
-                block.index, parent.index
-            ),
-        ));
-    }
-    if block.nbits != parent.nbits {
+    // The nbits of a side-branch block must be the nbits its branch calls for:
+    // the parent's, or - right after a retarget boundary or the Xephash restart -
+    // the value computed from the BRANCH (its own timestamps), not from the
+    // active chain. A fork exactly at a boundary is therefore verified like any
+    // other fork and can be adopted when it is heavier.
+    let expected_nbits = if crate::consensus::rules::nbits_may_change_after(parent.index) {
+        match branch_nbits_after(chain, parent, side_pool) {
+            Some(n) => n,
+            None => {
+                return Err(validation::ValidationError::new(
+                    "E901",
+                    format!(
+                        "block {} extends an adjustment boundary at height {} and its \
+                         branch is not fully known yet",
+                        block.index, parent.index
+                    ),
+                ))
+            }
+        }
+    } else {
+        parent.nbits
+    };
+    if block.nbits != expected_nbits {
         return Err(validation::ValidationError::new(
             "E902",
             format!(
-                "block {} nbits {:#010x} does not match parent nbits {:#010x}",
-                block.index, block.nbits, parent.nbits
+                "block {} nbits {:#010x} does not match the expected {:#010x}",
+                block.index, block.nbits, expected_nbits
             ),
         ));
     }
 
     Ok(())
+}
+
+/// The `nbits` of the block that follows `parent` on the branch that ends at
+/// `parent`. The branch is the active chain up to the fork point plus the side
+/// blocks in `side_pool`. `None` when a side block of the branch is missing.
+fn branch_nbits_after(
+    chain: &Blockchain,
+    parent: &Block,
+    side_pool: &HashMap<String, Block>,
+) -> Option<u32> {
+    let on_active = |b: &Block| chain.chain.get(b.index as usize).map(|a| a.hash == b.hash) == Some(true);
+    // Side blocks of the branch, from `parent` downwards (index parent.index - k).
+    let mut side: Vec<&Block> = Vec::new();
+    let mut cur = parent;
+    while !on_active(cur) {
+        side.push(cur);
+        if side.len() > side_pool.len() + 1 {
+            return None;
+        }
+        cur = side_pool.get(&cur.previous_hash)?;
+    }
+    let fork_index = cur.index; // last block that is on the active chain
+    let ts_at = |i: u64| -> Option<u128> {
+        if i <= fork_index {
+            chain.chain.get(i as usize).map(|b| b.timestamp)
+        } else if i <= parent.index {
+            side.get((parent.index - i) as usize).map(|b| b.timestamp)
+        } else {
+            None
+        }
+    };
+    Some(Blockchain::nbits_after_view(parent.index, parent.nbits, &ts_at))
 }
 
 /// Apply a block to the live state atomically.
@@ -1041,7 +1080,7 @@ fn drain_orphans(chain: &mut Blockchain, sync_state: &mut SyncState) {
                     continue;
                 }
             };
-            if let Err(e) = validate_block_structural(chain, &parent, &orphan.block) {
+            if let Err(e) = validate_block_structural(chain, &parent, &orphan.block, &sync_state.side_chain_pool) {
                 // The orphan was validated as a structural unit, but
                 // its parent may have changed. Drop it without
                 // punishing the peer that sent it.

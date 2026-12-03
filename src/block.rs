@@ -170,7 +170,10 @@ impl Block {
         // reward = subsidy - uncle rewards + fees; it can never underflow
         // because 1/32 of the subsidy times at most a few uncles stays below it
         // (the validation rejects anything else).
+        // The schedule validation caps the uncle count at the reward divisor, so
+        // `paid` never exceeds the subsidy; the assertion documents it.
         let paid = Self::uncles_total_for(self.subsidy, self.uncles.len()).unwrap_or(0);
+        debug_assert!(paid <= self.subsidy, "uncle rewards exceed the subsidy");
         self.reward = self
             .subsidy
             .saturating_sub(paid)

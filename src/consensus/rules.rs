@@ -364,6 +364,9 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             || r.miner_confirmation_window == 0
             || r.subsidy_halving_interval == 0
             || (r.max_uncles_per_block > 0 && r.max_uncle_depth == 0)
+            // Every uncle takes 1/divisor of the subsidy out of the block's reward:
+            // more uncles than the divisor would take more than the subsidy.
+            || r.max_uncles_per_block as u64 > crate::consensus::spec::UNCLE_REWARD_DIVISOR
             || r.retarget_interval == 0
             || r.target_spacing_secs == 0
             || r.max_future_block_time_secs == 0

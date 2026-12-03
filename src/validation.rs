@@ -702,9 +702,9 @@ pub fn rule_block_timestamp_monotonic(prev: &Block, cur: &Block) -> Result<(), V
         return Err(ValidationError::new(
             "E050",
             format!(
-                "timestamp of block {} is too far in the future (max allowed: {}ms ahead)",
+                "timestamp of block {} is {}s ahead of the local clock, which is too far in the future",
                 cur.index,
-                (cur.timestamp - now) / 1000
+                cur.timestamp.saturating_sub(now) / 1000
             ),
         ));
     }

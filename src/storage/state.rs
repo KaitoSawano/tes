@@ -239,10 +239,15 @@ impl StateDB {
     /// accounts the open batch touches. A valid block must change it by
     /// exactly its subsidy: transfers and fees only move value around.
     pub fn pending_supply_delta(&self) -> Result<i128, String> {
-        fn total(a: &Account) -> u128 {
-            a.immature_rewards
-                .values()
-                .fold(a.balance as u128, |s, v| s + *v as u128)
+        // Balance plus immature rewards of one account, without wrapping.
+        fn total(a: &Account) -> Result<i128, String> {
+            let mut sum = a.balance as i128; // u64 -> i128 is lossless
+            for v in a.immature_rewards.values() {
+                sum = sum
+                    .checked_add(*v as i128) // u64 -> i128 is lossless
+                    .ok_or_else(|| "account total overflow".to_string())?;
+            }
+            Ok(sum)
         }
         let ov = self
             .overlay
@@ -254,11 +259,14 @@ impl StateDB {
             let old = match db.get(&Self::address_key(addr)) {
                 Some(v) => total(
                     &rlp::decode::<Account>(&v).map_err(|e| format!("RLP decode error: {}", e))?,
-                ),
+                )?,
                 None => 0,
             };
+            let change = total(acc)?
+                .checked_sub(old)
+                .ok_or_else(|| "supply delta overflow".to_string())?;
             delta = delta
-                .checked_add(total(acc) as i128 - old as i128)
+                .checked_add(change)
                 .ok_or_else(|| "supply delta overflow".to_string())?;
         }
         Ok(delta)
@@ -507,8 +515,22 @@ impl StateDB {
     /// undo a state transition.
     pub fn reset(&mut self) -> Result<(), String> {
         let mut db = self.db.lock().unwrap();
+        // The crash marker goes in FIRST and is flushed: if the process dies in
+        // the middle of the deletion, the next start finds an impossible tip and
+        // rebuilds, instead of trusting a half-emptied state with an old tip.
+        let marker = StateTip {
+            height: u64::MAX,
+            hash: "rebuilding".to_string(),
+            state_root: String::new(),
+        };
+        let marker_bytes = bincode::serialize(&marker).map_err(|e| e.to_string())?;
+        db.put(META_TIP, &marker_bytes).map_err(|e| format!("{:?}", e))?;
+        db.flush().map_err(|e| format!("{:?}", e))?;
         let keys = collect_keys(&mut db)?;
         for key in keys {
+            if key.as_slice() == META_TIP {
+                continue; // keeps the marker until the rebuild writes the real tip
+            }
             db.delete(&key).map_err(|e| format!("{:?}", e))?;
         }
         db.flush().map_err(|e| format!("{:?}", e))?;
