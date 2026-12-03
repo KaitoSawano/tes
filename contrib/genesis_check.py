@@ -19,7 +19,7 @@ SPEC_NEW["init_reward"] = 15 * SPEC_NEW["ald"]
 SPEC = SPEC_OLD  # the self test of the old layout runs on the old parameters; the current code switches below
 
 MESSAGE = "XEPAY Genesis - 2026"
-SECRET = "ID Today 1/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code"
+SECRET = "ID Today 01/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code"
 TAG_OLD = "xepay-genesis-v1"
 NETS = {
   "main":    dict(ts=1796119200000, nbits=0x1e0ffff0, mined_at="2026-12-01 10:00:00"),
@@ -162,7 +162,8 @@ def hash_at(net, sig_algo, script, nonce):
     pre, post, roots, commit = header_prefix_suffix(net, sig_algo, script)
     return sha3_hex(pre+struct.pack(">Q",nonce)+post)
 
-def mine(net, sig_algo, script, start=0):
+# The nonce starts at 1: a genesis nonce is never 0.
+def mine(net, sig_algo, script, start=1):
     pre, post, roots, commit = header_prefix_suffix(net, sig_algo, script)
     tgt = target(NETS[net]["nbits"]); nonce = start
     while True:
