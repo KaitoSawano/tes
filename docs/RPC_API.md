@@ -36,6 +36,7 @@ the `xepay` command line client (`xepay help`).
 - `getbalance [address]`, `getlistwallet`, `getaddressinfo <address>`, `setlabel <address> <label>`.
 - `getcreatewallet` (Legacy / Base58Check), `getcreatewalletbech32` (Bech32).
 - `sendtoaddress <amount> <to> [from] [fee] [nonce]`: the wallet picks the source address and the fee (0.01 XEPC by default, higher when the mempool is congested).
+- Amounts are in XEPC by default (`1.5`). A unit may follow, in any letter case: `1.5 xepc`, or the smallest unit with whole numbers only, `150000000 aldian` or `150000000 ald` (quote it: `"150000000 ald"`).
 - `sendmessage <msg> [from] [fee]`, `getmessages [address] [start] [end]`: on-chain messages.
 - `importprivkey`, `dumpprivkey`, `dumpwallet`, `backupwallet`, `encryptwallet`, `walletpassphrase`.
 

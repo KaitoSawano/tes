@@ -363,7 +363,7 @@ fn detach_to_background() {
     }
 
     match cmd.spawn() {
-        Ok(child) => {
+        Ok(mut child) => {
             println!("[daemon] spawned background process (PID: {})", child.id());
             println!("[daemon] waiting for the node to be ready...");
 
@@ -372,6 +372,16 @@ fn detach_to_background() {
             let mut ready = false;
 
             while start.elapsed() < timeout {
+                // The background process ended already (for example the data
+                // directory is locked by another node): report it at once.
+                if let Ok(Some(status)) = child.try_wait() {
+                    eprintln!(
+                        "[daemon] error: the node exited at start ({}). See {}",
+                        status,
+                        log_path.display()
+                    );
+                    std::process::exit(1);
+                }
                 if let Ok(resp) = rpc::call("getinfo", vec![]) {
                     if resp.ok {
                         ready = true;

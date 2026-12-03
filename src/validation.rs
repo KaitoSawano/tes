@@ -694,7 +694,9 @@ pub fn rule_block_timestamp_monotonic(prev: &Block, cur: &Block) -> Result<(), V
     }
 
     let now = crate::utils::now_millis();
-    let max_future_time = now.saturating_add(2 * 60 * 60 * 1000);
+    let max_future_time = now.saturating_add(
+        rules::max_future_block_time_at(cur.index).saturating_mul(1000) as u128,
+    );
 
     if cur.timestamp > max_future_time {
         return Err(ValidationError::new(
@@ -1446,7 +1448,9 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
         }
 
         let now = crate::utils::now_millis();
-        let max_future_time = now.saturating_add(2 * 60 * 60 * 1000);
+        let max_future_time = now.saturating_add(
+            rules::max_future_block_time_at(cur_index).saturating_mul(1000) as u128,
+        );
         if cur_timestamp > max_future_time {
              return Err(ValidationError::new("E050",
                 format!("timestamp of block {} is too far in the future", cur_index)));

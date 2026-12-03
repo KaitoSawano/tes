@@ -174,8 +174,25 @@ fn to_aldian(amount: u64) -> String {
     amount.to_string()
 }
 
-fn parse_amount(s: &str) -> Result<u64, String> {
-    parse_xepc(s)
+/// Parse an RPC amount. A bare number is in XEPC (`1.5`). A unit may follow
+/// (any letter case, a space is optional): `1.5 xepc`, or the smallest unit
+/// `150000000 aldian` / `150000000 ald`, which takes whole numbers only.
+pub fn parse_amount(s: &str) -> Result<u64, String> {
+    let s = s.trim();
+    let split = s.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(s.len());
+    let (number, unit) = (s[..split].trim(), s[split..].trim().to_ascii_lowercase());
+    match unit.as_str() {
+        "" | "xepc" => parse_xepc(number),
+        "ald" | "aldian" => {
+            if number.is_empty() || !number.bytes().all(|c| c.is_ascii_digit()) {
+                return Err("an amount in the smallest unit must be a whole number".into());
+            }
+            number
+                .parse::<u64>()
+                .map_err(|_| format!("invalid amount: {}", number))
+        }
+        other => Err(format!("unknown unit '{}' (use xepc or aldian/ald)", other)),
+    }
 }
 
 fn select_source_address(

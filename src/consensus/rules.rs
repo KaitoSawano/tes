@@ -11,7 +11,7 @@
 //! `MAX_NOTE_LEN`, `MAX_MESSAGE_LEN`, `MIN_MESSAGE_AMOUNT`, `MAX_INPUTS_PER_TX`,
 //! `MAX_OUTPUTS_PER_TX`, `BLOCK_VERSION`, `ZERO_HASH`, `MINER_CONFIRMATION_WINDOW`,
 //! `MAX_UNCLES_PER_BLOCK`, `MAX_UNCLE_DEPTH`, `DIFFICULTY_ADJUST_INTERVAL`,
-//! `POW_TARGET_SPACING_SECS`,
+//! `POW_TARGET_SPACING_SECS`, `MAX_FUTURE_BLOCK_TIME_SECS`,
 //! the soft fork deployments, and `SUBSIDY_HALVING_INTERVAL`.
 
 // The number of blocks a coinbase reward must mature before it can be spent.
@@ -126,6 +126,10 @@ pub struct RuleSet {
     /// re-measured. A node that uses another value than the rest of the network
     /// rejects their blocks at the next adjustment and is cut off from the chain.
     pub target_spacing_secs: u64,
+    /// How far a block timestamp may lie ahead of the local clock, in seconds.
+    /// A large value lets a miner push timestamps (and so the difficulty
+    /// measurement) forward; it is a rule so it can be tightened by schedule.
+    pub max_future_block_time_secs: u64,
 }
 
 /// The base rules, valid from block 1 until the first era.
@@ -144,6 +148,7 @@ pub const BASE_RULES: RuleSet = RuleSet {
     max_uncle_depth: MAX_UNCLE_DEPTH,
     retarget_interval: crate::consensus::spec::DIFFICULTY_ADJUST_INTERVAL,
     target_spacing_secs: crate::consensus::spec::POW_TARGET_SPACING_SECS,
+    max_future_block_time_secs: crate::consensus::spec::MAX_FUTURE_BLOCK_TIME_SECS,
 };
 
 /// A rule change that takes effect at `activation_height`.
@@ -361,6 +366,7 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             || (r.max_uncles_per_block > 0 && r.max_uncle_depth == 0)
             || r.retarget_interval == 0
             || r.target_spacing_secs == 0
+            || r.max_future_block_time_secs == 0
         {
             return Err(format!("rule era at {} has an unusable value", era.activation_height));
         }
@@ -381,7 +387,7 @@ pub fn validate_schedule() -> Result<(), String> {
 pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
     let text = |r: &RuleSet| {
         format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             r.max_tx_per_block,
             r.coinbase_maturity,
             r.max_note_len,
@@ -395,7 +401,8 @@ pub fn schedule_fingerprint_in(schedule: &[RuleEra]) -> String {
             r.max_uncles_per_block,
             r.max_uncle_depth,
             r.retarget_interval,
-            r.target_spacing_secs
+            r.target_spacing_secs,
+            r.max_future_block_time_secs
         )
     };
     let mut parts: Vec<String> = vec![format!("base:{}", text(&BASE_RULES))];
@@ -528,6 +535,11 @@ pub fn retarget_segment_in(schedule: &[RuleEra], xephash_activation: u64, height
 pub fn retarget_after_in(schedule: &[RuleEra], xephash_activation: u64, height: u64) -> bool {
     let (start, interval) = retarget_segment_in(schedule, xephash_activation, height);
     height > start && (height - start) % interval == 0
+}
+
+/// Largest allowed timestamp lead over the local clock (seconds) at `height`.
+pub fn max_future_block_time_at(height: u64) -> u64 {
+    rules_in(rule_schedule(), height).max_future_block_time_secs
 }
 
 /// Target block time in seconds in force at `height`.

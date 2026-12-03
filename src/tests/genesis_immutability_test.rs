@@ -184,6 +184,7 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
             max_uncle_depth: 3,
             retarget_interval: 1_200,
             target_spacing_secs: 20,
+            max_future_block_time_secs: 300,
         },
     }];
     assert!(rules::validate_schedule_in(&schedule).is_ok());
@@ -305,8 +306,9 @@ fn a_block_that_violates_a_checkpoint_is_rejected_not_fatal() {
 }
 
 /// Every rule parameter by its constant name.
-const RULE_PARAMETER_NAMES: [&str; 16] = [
+const RULE_PARAMETER_NAMES: [&str; 17] = [
     "DIFFICULTY_ADJUST_INTERVAL",
+    "MAX_FUTURE_BLOCK_TIME_SECS",
     "POW_TARGET_SPACING_SECS",
     "MAX_UNCLES_PER_BLOCK",
     "MAX_UNCLE_DEPTH",
@@ -356,6 +358,7 @@ fn rule_parameters_do_not_change_the_genesis_or_the_consensus_fingerprint() {
             max_uncle_depth: 3,
             retarget_interval: 1_200,
             target_spacing_secs: 20,
+            max_future_block_time_secs: 300,
         },
     }];
     for net in NETWORKS {

@@ -13,7 +13,7 @@
 //!   network. They are committed in the genesis hash (`consensus::genesis`).
 //! * RULE parameters: `SUBSIDY_HALVING_INTERVAL` and
 //!   `MINER_CONFIRMATION_WINDOW`, `DIFFICULTY_ADJUST_INTERVAL` and
-//!   `POW_TARGET_SPACING_SECS`. They are the BASE values of the rule set
+//!   `POW_TARGET_SPACING_SECS` and `MAX_FUTURE_BLOCK_TIME_SECS`. They are the BASE values of the rule set
 //!   (`consensus::rules::BASE_RULES`), never enter the genesis hash, and change
 //!   through an activation height only.
 
@@ -201,6 +201,11 @@ pub const POW_TARGET_SPACING_SECS: u64 = 15;
 
 // NOTE: DIFFICULTY_ADJUST_INTERVAL must be declared before
 // POW_TARGET_TIMESPAN_SECS because the latter depends on the former.
+// RULE parameter (NOT part of the genesis hash): the BASE limit for how far a
+// block timestamp may lie ahead of the local clock, 10 minutes (40 blocks).
+// Scheduled changes go through `rules::RuleSet::max_future_block_time_secs`.
+pub const MAX_FUTURE_BLOCK_TIME_SECS: u64 = 600;
+
 // RULE parameter (NOT part of the genesis hash): the BASE number of blocks
 // between two difficulty adjustments, 2,400 blocks = 10 hours at the 15 second
 // target. A later value is scheduled with an activation height in
