@@ -132,7 +132,8 @@ impl BanMan {
         datadir::ensure_dirs()?;
         let path = banlist_path();
         let json = serde_json::to_string_pretty(&self.banlist).map_err(std::io::Error::other)?;
-        std::fs::write(path, json)
+        // Atomic: a crash during the write must never leave a truncated ban list.
+        datadir::write_atomic(&path, json.as_bytes(), false)
     }
 
     /// Return a list of active bans for the RPC layer.

@@ -174,6 +174,9 @@ fn read_varint(input: &mut &[u8]) -> Result<u64, String> {
             }
             let v = u16::from_le_bytes([input[0], input[1]]) as u64;
             *input = &input[2..];
+            if v < 0xfd {
+                return Err("varint: not canonical".into());
+            }
             Ok(v)
         }
         0xfe => {
@@ -182,6 +185,9 @@ fn read_varint(input: &mut &[u8]) -> Result<u64, String> {
             }
             let v = u32::from_le_bytes([input[0], input[1], input[2], input[3]]) as u64;
             *input = &input[4..];
+            if v <= 0xffff {
+                return Err("varint: not canonical".into());
+            }
             Ok(v)
         }
         0xff => {
@@ -191,10 +197,34 @@ fn read_varint(input: &mut &[u8]) -> Result<u64, String> {
             let mut b = [0u8; 8];
             b.copy_from_slice(&input[..8]);
             *input = &input[8..];
-            Ok(u64::from_le_bytes(b))
+            let v = u64::from_le_bytes(b);
+            if v <= 0xffff_ffff {
+                return Err("varint: not canonical".into());
+            }
+            Ok(v)
         }
         v => Ok(v as u64),
     }
+}
+
+/// Read an element count and refuse it when it is above `max`. The check is
+/// done on the `u64` BEFORE it is converted to `usize`, so a huge value can
+/// neither wrap on a 32-bit target nor reach an allocation.
+fn read_count(input: &mut &[u8], max: usize, what: &str) -> Result<usize, String> {
+    let n = read_varint(input)?;
+    if n > max as u64 {
+        return Err(format!("{}: too many items ({})", what, n));
+    }
+    Ok(n as usize)
+}
+
+/// A message with a fixed layout must be consumed exactly: bytes after the
+/// last field are refused (an honest peer never sends them).
+fn expect_end(input: &[u8], what: &str) -> Result<(), String> {
+    if !input.is_empty() {
+        return Err(format!("{}: {} unused trailing byte(s)", what, input.len()));
+    }
+    Ok(())
 }
 
 fn write_string(out: &mut Vec<u8>, s: &str) {
@@ -203,10 +233,11 @@ fn write_string(out: &mut Vec<u8>, s: &str) {
 }
 
 fn read_string(input: &mut &[u8]) -> Result<String, String> {
-    let len = read_varint(input)? as usize;
-    if len > MAX_WIRE_STRING_LEN {
+    let len = read_varint(input)?;
+    if len > MAX_WIRE_STRING_LEN as u64 {
         return Err(format!("string: too long ({} bytes)", len)); // SECURITY FIX: cap the length
     }
+    let len = len as usize;
     if input.len() < len {
         return Err("string: not enough bytes".into());
     }
@@ -331,6 +362,13 @@ impl Message {
                 }
                 let start_height = u64::from_le_bytes(input[..8].try_into().unwrap());
                 input = &input[8..];
+                // The relay flag is optional (one byte); nothing may follow it.
+                if input.len() > 1 {
+                    return Err(format!(
+                        "version: {} unused trailing byte(s)",
+                        input.len() - 1
+                    ));
+                }
                 let relay = input.first().map(|&b| b != 0).unwrap_or(false);
                 Ok(Message::Version(VersionMessage {
                     protocol_version,
@@ -344,14 +382,11 @@ impl Message {
                     relay,
                 }))
             }
-            "verack" => Ok(Message::Verack),
-            "sendheaders" => Ok(Message::SendHeaders),
+            "verack" => expect_end(input, "verack").map(|_| Message::Verack),
+            "sendheaders" => expect_end(input, "sendheaders").map(|_| Message::SendHeaders),
             "inv" | "getdata" | "notfound" => {
-                let count = read_varint(&mut input)? as usize;
                 // FIX BUG AZ: Enforce a maximum count to prevent OOM panic.
-                if count > MAX_INV_ITEMS {
-                    return Err(format!("inv: too many items ({})", count));
-                }
+                let count = read_count(&mut input, MAX_INV_ITEMS, "inv")?;
                 let mut items = Vec::with_capacity(count);
                 for _ in 0..count {
                     if input.len() < 4 + 32 {
@@ -364,6 +399,7 @@ impl Message {
                     input = &input[32..];
                     items.push(Inventory { inv_type, hash });
                 }
+                expect_end(input, command)?;
                 match command {
                     "inv" => Ok(Message::Inv(items)),
                     "getdata" => Ok(Message::GetData(items)),
@@ -377,10 +413,7 @@ impl Message {
                 }
                 let version = u32::from_le_bytes(input[..4].try_into().unwrap());
                 input = &input[4..];
-                let count = read_varint(&mut input)? as usize;
-                if count > MAX_HEADERS_ITEMS {
-                    return Err(format!("getheaders: too many locator hashes ({})", count));
-                }
+                let count = read_count(&mut input, MAX_HEADERS_ITEMS, "getheaders")?;
                 let mut locator_hashes = Vec::with_capacity(count);
                 for _ in 0..count {
                     if input.len() < 32 {
@@ -393,6 +426,7 @@ impl Message {
                     return Err("getheaders: hash_stop missing".into());
                 }
                 let hash_stop = hex::encode(&input[..32]);
+                expect_end(&input[32..], "getheaders")?;
                 Ok(Message::GetHeaders(BlockLocator {
                     version,
                     locator_hashes,
@@ -430,22 +464,21 @@ impl Message {
                 Ok(Message::Tx(tx))
             }
             "addr" => {
-                let count = read_varint(&mut input)? as usize;
                 // FIX BUG AZ: Enforce a maximum count to prevent OOM panic.
-                if count > MAX_ADDR_ITEMS {
-                    return Err(format!("addr: too many items ({})", count));
-                }
+                let count = read_count(&mut input, MAX_ADDR_ITEMS, "addr")?;
                 let mut addrs = Vec::with_capacity(count);
                 for _ in 0..count {
                     addrs.push(read_netaddr(&mut input)?);
                 }
+                expect_end(input, "addr")?;
                 Ok(Message::Addr(addrs))
             }
-            "getaddr" => Ok(Message::GetAddr),
+            "getaddr" => expect_end(input, "getaddr").map(|_| Message::GetAddr),
             "ping" => {
                 if input.len() < 8 {
                     return Err("ping: nonce missing".into());
                 }
+                expect_end(&input[8..], "ping")?;
                 Ok(Message::Ping(u64::from_le_bytes(
                     input[..8].try_into().unwrap(),
                 )))
@@ -454,6 +487,7 @@ impl Message {
                 if input.len() < 8 {
                     return Err("pong: nonce missing".into());
                 }
+                expect_end(&input[8..], "pong")?;
                 Ok(Message::Pong(u64::from_le_bytes(
                     input[..8].try_into().unwrap(),
                 )))
@@ -466,6 +500,7 @@ impl Message {
                 let code = input[0];
                 input = &input[1..];
                 let reason = read_string(&mut input)?;
+                expect_end(input, "reject")?;
                 Ok(Message::Reject {
                     command,
                     code,

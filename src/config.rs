@@ -138,8 +138,11 @@ impl Config {
 
     pub fn save_default(&self) -> std::io::Result<()> {
         datadir::ensure_dirs()?;
-        let path = Self::default_path();
+        self.save_to(std::path::Path::new(&Self::default_path()))
+    }
 
+    /// Write the configuration to `path` (see `save_default`).
+    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
         let rpcport = self.rpc_addr.rsplit(':').next().unwrap_or("7554");
         let port = self.listen_addr.rsplit(':').next().unwrap_or("7555");
 
@@ -163,7 +166,12 @@ impl Config {
             out.push_str(&format!("addnode={}\n", n));
         }
 
-        std::fs::write(path, out)
+        // The file may hold `rpcpassword`: it is created owner-only (0600 on
+        // Unix) from the first byte and replaced atomically, so there is no
+        // moment where the secret is readable by other users and a crash never
+        // leaves a half-written file. On Windows the file inherits the
+        // permissions of the data directory (no mode bits exist there).
+        crate::datadir::write_atomic(path, out.as_bytes(), !self.rpc_password.is_empty())
     }
 }
 

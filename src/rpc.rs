@@ -77,15 +77,11 @@ fn get_or_create_cookie() -> std::io::Result<String> {
     let cookie = format!("__cookie__:{}", random);
 
     datadir::ensure_dirs()?;
-    std::fs::write(&path, &cookie)?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&path)?.permissions();
-        perms.set_mode(0o600);
-        std::fs::set_permissions(&path, perms)?;
-    }
+    // The cookie is the RPC secret: it is created owner-only (0600) from the
+    // first byte and replaced atomically. (It used to be written with the
+    // default mode and restricted afterwards, which left a short window where
+    // other local users could read it.)
+    datadir::write_atomic(&path, cookie.as_bytes(), true)?;
 
     Ok(cookie)
 }

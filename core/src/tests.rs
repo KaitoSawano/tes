@@ -648,8 +648,8 @@ fn signature_malleability_and_small_order_keys_are_rejected() {
     order[31] = 0x10;
     let mut malleated = tx.clone();
     let mut carry: u16 = 0;
-    for i in 0..32 {
-        let sum = malleated.witness.signature[32 + i] as u16 + order[i] as u16 + carry;
+    for (i, o) in order.iter().enumerate() {
+        let sum = malleated.witness.signature[32 + i] as u16 + *o as u16 + carry;
         malleated.witness.signature[32 + i] = (sum & 0xff) as u8;
         carry = sum >> 8;
     }

@@ -1240,6 +1240,14 @@ impl Network {
                     if sa.port() != crate::blockchain::network::default_port() {
                         continue;
                     }
+                    // Only the main network insists on public addresses.
+                    let allow_private = !matches!(
+                        crate::consensus::spec::current_network(),
+                        crate::consensus::spec::Network::Main
+                    );
+                    if !crate::p2p::addr_book::is_acceptable_peer_addr(&sa, allow_private) {
+                        continue;
+                    }
                     if self.addr_book.add(sa) {
                         count += 1;
                     }

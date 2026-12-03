@@ -75,15 +75,30 @@ impl BlockStore {
     /// know whether the block belongs to the active chain or to a side
     /// branch. The active chain selection lives in the sync layer.
     pub fn write_block(&self, block: &Block, status: BlockStatus) -> Result<(), String> {
+        self.write_block_with_limit(block, status, MAX_BLOCKFILE_SIZE)
+    }
+
+    /// Same as `write_block`, with an explicit file size limit. The limit is a
+    /// STORAGE limit only (when to start the next `blk*.dat` file); it has
+    /// nothing to do with the consensus block size. Production code passes
+    /// `MAX_BLOCKFILE_SIZE`; the parameter exists so that the rollover can be
+    /// tested with small files.
+    pub fn write_block_with_limit(
+        &self,
+        block: &Block,
+        status: BlockStatus,
+        max_file_size: u64,
+    ) -> Result<(), String> {
         if self.index.contains(&block.hash) {
             return Ok(());
         }
 
         let magic = spec::current_network().magic();
         let encoded = bincode::serialize(block).map_err(|e| e.to_string())?;
-        let size = encoded.len() as u32;
+        let size = u32::try_from(encoded.len())
+            .map_err(|_| format!("block {} is too large to store", block.hash))?;
 
-        let (file_number, offset) = self.append_to_file(&magic, size, &encoded)?;
+        let (file_number, offset) = self.append_to_file(&magic, size, &encoded, max_file_size)?;
 
         self.index
             .insert(
@@ -130,6 +145,7 @@ impl BlockStore {
         magic: &[u8; 4],
         size: u32,
         payload: &[u8],
+        max_file_size: u64,
     ) -> Result<(u32, u64), String> {
         let mut file_number = self.current_file_number()?;
         let mut path = self.block_file_path(file_number);
@@ -143,8 +159,21 @@ impl BlockStore {
 
         let current_size = file.metadata().map_err(|e| e.to_string())?.len();
 
-        if current_size >= MAX_BLOCKFILE_SIZE {
-            file_number += 1;
+        // Start the next file BEFORE the record would push this one past the
+        // limit (current size + the whole record: 4 magic + 4 size + payload).
+        // The sum is checked: an overflow counts as "does not fit". A record
+        // that is larger than the limit on its own is still written, alone,
+        // into an empty file (a block must never be refused for a storage
+        // reason); the next record then rolls over.
+        let record_len = (payload.len() as u64).saturating_add(8);
+        let fits = match current_size.checked_add(record_len) {
+            Some(total) => total <= max_file_size,
+            None => false,
+        };
+        if current_size > 0 && !fits {
+            file_number = file_number
+                .checked_add(1)
+                .ok_or_else(|| "block file number overflow".to_string())?;
             path = self.block_file_path(file_number);
             file = OpenOptions::new()
                 .create(true)
@@ -217,6 +246,20 @@ impl BlockStore {
 
         let mut magic = [0u8; 4];
         file.read_exact(&mut magic).map_err(|e| e.to_string())?;
+        // The record must carry the magic of the ACTIVE network. A record from
+        // another network (a data directory mixed up between networks) or a
+        // damaged header is refused before anything else is read from it.
+        let expected_magic = spec::current_network().magic();
+        if magic != expected_magic {
+            return Err(format!(
+                "block {} is corrupt: record at blk{:05}.dat:{} has network magic {} but this network uses {}",
+                hash,
+                entry.file_number,
+                entry.offset,
+                hex::encode(magic),
+                hex::encode(expected_magic)
+            ));
+        }
 
         let mut size_buf = [0u8; 4];
         file.read_exact(&mut size_buf).map_err(|e| e.to_string())?;
