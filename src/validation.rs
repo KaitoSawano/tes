@@ -167,14 +167,18 @@ pub fn rule_money_range(tx: &Transaction) -> Result<(), ValidationError> {
         ));
     }
 
-    let total = tx.amount.checked_add(tx.fee).ok_or_else(|| {
-        ValidationError::new("E005", "amount + fee overflows u64")
-    })?;
+    let total = tx
+        .amount
+        .checked_add(tx.fee)
+        .ok_or_else(|| ValidationError::new("E005", "amount + fee overflows u64"))?;
 
     if total > max_money {
         return Err(ValidationError::new(
             "E005",
-            format!("total amount + fee {} exceeds MAX_MONEY {}", total, max_money),
+            format!(
+                "total amount + fee {} exceeds MAX_MONEY {}",
+                total, max_money
+            ),
         ));
     }
 
@@ -262,7 +266,10 @@ pub fn rule_address_matches_with(tx: &Transaction, pk: &[u8]) -> Result<(), Vali
     if expected != tx.from {
         return Err(ValidationError::new(
             "E011",
-            format!("address {} does not match the public key {}", tx.from, expected),
+            format!(
+                "address {} does not match the public key {}",
+                tx.from, expected
+            ),
         ));
     }
     Ok(())
@@ -276,7 +283,11 @@ pub fn rule_address_matches_pubkey(tx: &Transaction) -> Result<(), ValidationErr
 /// Find the public key to verify `tx` with: the one inside the transaction
 /// or, from the registry activation height, the key registered earlier for
 /// the sender (looked up through `lookup`).
-pub fn resolve_pubkey<F>(tx: &Transaction, height: u64, lookup: F) -> Result<Vec<u8>, ValidationError>
+pub fn resolve_pubkey<F>(
+    tx: &Transaction,
+    height: u64,
+    lookup: F,
+) -> Result<Vec<u8>, ValidationError>
 where
     F: Fn(&str) -> Option<Vec<u8>>,
 {
@@ -285,7 +296,10 @@ where
     }
     if rules::pubkey_registry_active(height) {
         return lookup(&tx.from).ok_or_else(|| {
-            ValidationError::new("E014", "public key omitted but the sender has no registered key")
+            ValidationError::new(
+                "E014",
+                "public key omitted but the sender has no registered key",
+            )
         });
     }
     Err(ValidationError::new("E010", "public key is empty"))
@@ -397,14 +411,18 @@ pub fn rule_nonce(chain: &Blockchain, tx: &Transaction) -> Result<(), Validation
     Ok(())
 }
 
-pub fn rule_sufficient_balance(chain: &Blockchain, tx: &Transaction) -> Result<(), ValidationError> {
+pub fn rule_sufficient_balance(
+    chain: &Blockchain,
+    tx: &Transaction,
+) -> Result<(), ValidationError> {
     if is_special_tx(tx) {
         return Ok(());
     }
     let balance = chain.mature_balance_at(&tx.from, chain.height());
-    let need = tx.amount.checked_add(tx.fee).ok_or_else(|| {
-        ValidationError::new("E005", "amount + fee overflows u64")
-    })?;
+    let need = tx
+        .amount
+        .checked_add(tx.fee)
+        .ok_or_else(|| ValidationError::new("E005", "amount + fee overflows u64"))?;
     // SECURITY FIX (mempool overdraft): the balance used to be compared with
     // this transaction alone. A sender with 0.99 coins could therefore queue
     // any number of 0.9 coin transactions, because each one looked affordable
@@ -473,7 +491,9 @@ pub fn rule_block_subsidy(block: &Block) -> Result<(), ValidationError> {
 pub fn expected_block_reward(block: &Block) -> Result<u64, ValidationError> {
     let paid = Block::uncles_total_for(block.subsidy, block.uncles.len())
         .ok_or_else(|| ValidationError::new("E046", "uncle reward overflow"))?;
-    let net = block.subsidy.checked_sub(paid)
+    let net = block
+        .subsidy
+        .checked_sub(paid)
         .ok_or_else(|| ValidationError::new("E046", "uncle rewards exceed the subsidy"))?;
     net.checked_add(block.total_fees)
         .ok_or_else(|| ValidationError::new("E046", "block reward overflow"))
@@ -506,7 +526,10 @@ pub fn rule_block_uncles_header(block: &Block) -> Result<(), ValidationError> {
         if !block.uncles.is_empty() || !block.uncles_hash.is_empty() {
             return Err(ValidationError::new(
                 "E070",
-                format!("uncles are not allowed in block {} (before activation)", block.index),
+                format!(
+                    "uncles are not allowed in block {} (before activation)",
+                    block.index
+                ),
             ));
         }
         return Ok(());
@@ -515,14 +538,22 @@ pub fn rule_block_uncles_header(block: &Block) -> Result<(), ValidationError> {
     if block.uncles.len() > limit {
         return Err(ValidationError::new(
             "E070",
-            format!("block {} has {} uncles, the limit is {}", block.index, block.uncles.len(), limit),
+            format!(
+                "block {} has {} uncles, the limit is {}",
+                block.index,
+                block.uncles.len(),
+                limit
+            ),
         ));
     }
     let expected = Block::compute_uncles_hash(&block.uncles);
     if block.uncles_hash != expected {
         return Err(ValidationError::new(
             "E071",
-            format!("uncles hash of block {} does not match its uncles", block.index),
+            format!(
+                "uncles hash of block {} does not match its uncles",
+                block.index
+            ),
         ));
     }
     let max_depth = rules::max_uncle_depth_at(block.index);
@@ -542,15 +573,24 @@ pub fn rule_block_uncles_header(block: &Block) -> Result<(), ValidationError> {
             ));
         }
         if !u.transactions.is_empty() || !u.uncles.is_empty() {
-            return Err(ValidationError::new("E073", "an uncle must be a bare header"));
+            return Err(ValidationError::new(
+                "E073",
+                "an uncle must be a bare header",
+            ));
         }
         if u.hash != u.calculate_hash() {
-            return Err(ValidationError::new("E074", "uncle hash does not match its header"));
+            return Err(ValidationError::new(
+                "E074",
+                "uncle hash does not match its header",
+            ));
         }
         rule_block_version(u)?;
         rule_block_state_root_format(u)?;
         if u.mined_for.is_empty() {
-            return Err(ValidationError::new("E049", "an uncle has an empty mined_for address"));
+            return Err(ValidationError::new(
+                "E049",
+                "an uncle has an empty mined_for address",
+            ));
         }
         if !pow::block_meets_pow(u) {
             return Err(ValidationError::new(
@@ -559,7 +599,10 @@ pub fn rule_block_uncles_header(block: &Block) -> Result<(), ValidationError> {
             ));
         }
         if seen.contains(&u.hash.as_str()) {
-            return Err(ValidationError::new("E076", "the same uncle is included twice"));
+            return Err(ValidationError::new(
+                "E076",
+                "the same uncle is included twice",
+            ));
         }
         seen.push(u.hash.as_str());
     }
@@ -588,7 +631,10 @@ pub fn rule_block_uncle_ancestry(chain: &Blockchain, block: &Block) -> Result<()
         if parent.hash != u.previous_hash {
             return Err(ValidationError::new(
                 "E077",
-                format!("uncle {} is not a child of an ancestor of block {}", u.hash, block.index),
+                format!(
+                    "uncle {} is not a child of an ancestor of block {}",
+                    u.hash, block.index
+                ),
             ));
         }
         if sibling.hash == u.hash {
@@ -615,7 +661,10 @@ pub fn rule_block_uncle_ancestry(chain: &Blockchain, block: &Block) -> Result<()
             }
         }
         rule_address_format(&u.mined_for, chain).map_err(|_| {
-            ValidationError::new("E049", format!("uncle {} has an invalid mined_for address", u.hash))
+            ValidationError::new(
+                "E049",
+                format!("uncle {} has an invalid mined_for address", u.hash),
+            )
         })?;
     }
     Ok(())
@@ -626,9 +675,9 @@ pub fn rule_block_total_fees(block: &Block) -> Result<(), ValidationError> {
     // debug builds), which is the classic "value out of thin air" bug.
     let mut computed: u64 = 0;
     for tx in &block.transactions {
-        computed = computed.checked_add(tx.fee).ok_or_else(|| {
-            ValidationError::new("E047", "sum of transaction fees overflows u64")
-        })?;
+        computed = computed
+            .checked_add(tx.fee)
+            .ok_or_else(|| ValidationError::new("E047", "sum of transaction fees overflows u64"))?;
     }
     if block.total_fees != computed {
         return Err(ValidationError::new(
@@ -694,9 +743,8 @@ pub fn rule_block_timestamp_monotonic(prev: &Block, cur: &Block) -> Result<(), V
     }
 
     let now = crate::utils::now_millis();
-    let max_future_time = now.saturating_add(
-        rules::max_future_block_time_at(cur.index).saturating_mul(1000) as u128,
-    );
+    let max_future_time =
+        now.saturating_add(rules::max_future_block_time_at(cur.index).saturating_mul(1000) as u128);
 
     if cur.timestamp > max_future_time {
         return Err(ValidationError::new(
@@ -830,7 +878,10 @@ pub fn rule_total_supply(chain: &Blockchain) -> Result<(), ValidationError> {
     Ok(())
 }
 
-pub fn rule_genesis_fingerprint_for(block: &Block, network: Network) -> Result<(), ValidationError> {
+pub fn rule_genesis_fingerprint_for(
+    block: &Block,
+    network: Network,
+) -> Result<(), ValidationError> {
     let expected_txid = crate::blockchain::genesis_coinbase_txid_for(network);
     if block.coinbase_txid != expected_txid {
         return Err(ValidationError::new(
@@ -845,15 +896,30 @@ pub fn rule_genesis_fingerprint_for(block: &Block, network: Network) -> Result<(
     // and receipt root of the genesis parameters (they are part of its hash).
     let roots = crate::consensus::genesis::GenesisParams::for_network(network).roots();
     let checks: [(&str, &str, &str); 3] = [
-        ("state root", block.state_root.as_str(), roots.state_root.as_str()),
-        ("transaction root", block.transaction_root.as_str(), roots.transaction_root.as_str()),
-        ("receipt root", block.receipt_root.as_str(), roots.receipt_root.as_str()),
+        (
+            "state root",
+            block.state_root.as_str(),
+            roots.state_root.as_str(),
+        ),
+        (
+            "transaction root",
+            block.transaction_root.as_str(),
+            roots.transaction_root.as_str(),
+        ),
+        (
+            "receipt root",
+            block.receipt_root.as_str(),
+            roots.receipt_root.as_str(),
+        ),
     ];
     for (name, got, expected) in checks {
         if got != expected {
             return Err(ValidationError::new(
                 "E042",
-                format!("genesis {} does not match: got {}, expected {}", name, got, expected),
+                format!(
+                    "genesis {} does not match: got {}, expected {}",
+                    name, got, expected
+                ),
             ));
         }
     }
@@ -868,12 +934,14 @@ pub fn rule_block_state_root_format(block: &Block) -> Result<(), ValidationError
     if block.index == 0 {
         return Ok(());
     }
-    let is_hash = |v: &str| {
-        v.len() == 64 && v.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
-    };
+    let is_hash =
+        |v: &str| v.len() == 64 && v.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
     if rules::state_root_active(block.index) {
         if !is_hash(&block.state_root) {
-            return Err(ValidationError::new("E060", "state root missing or malformed"));
+            return Err(ValidationError::new(
+                "E060",
+                "state root missing or malformed",
+            ));
         }
         if !is_hash(&block.transaction_root) || !is_hash(&block.receipt_root) {
             return Err(ValidationError::new(
@@ -931,7 +999,10 @@ pub fn validate_header_only(prev: &Block, h: &Block) -> Result<(), ValidationErr
     rule_block_previous_hash(prev, h)?;
     rule_block_state_root_format(h)?;
     if h.hash_is_header_only() && h.hash != h.calculate_hash() {
-        return Err(ValidationError::new("E062", "header hash does not match header"));
+        return Err(ValidationError::new(
+            "E062",
+            "header hash does not match header",
+        ));
     }
     rule_header_nbits_path(prev, h)?;
     rule_block_checkpoint(h)?;
@@ -948,13 +1019,15 @@ pub fn validate_header_only(prev: &Block, h: &Block) -> Result<(), ValidationErr
 /// (x0.25 .. x4, with slack for nbits rounding). Regtest never retargets.
 pub fn rule_header_nbits_path(prev: &Block, h: &Block) -> Result<(), ValidationError> {
     // The first Xephash block restarts the difficulty at a fixed value.
-    if spec::current_network() != Network::Regtest
-        && h.index == rules::xephash_activation_height()
+    if spec::current_network() != Network::Regtest && h.index == rules::xephash_activation_height()
     {
         if h.nbits != rules::xephash_start_nbits() {
             return Err(ValidationError::new(
                 "E064",
-                format!("first xephash block must use nbits {:#010x}", rules::xephash_start_nbits()),
+                format!(
+                    "first xephash block must use nbits {:#010x}",
+                    rules::xephash_start_nbits()
+                ),
             ));
         }
         return Ok(());
@@ -974,7 +1047,10 @@ pub fn rule_header_nbits_path(prev: &Block, h: &Block) -> Result<(), ValidationE
     if !ok {
         return Err(ValidationError::new(
             "E063",
-            format!("nbits of header {} does not follow the difficulty rules", h.index),
+            format!(
+                "nbits of header {} does not follow the difficulty rules",
+                h.index
+            ),
         ));
     }
     Ok(())
@@ -1057,7 +1133,10 @@ pub fn validate_transaction(chain: &Blockchain, tx: &Transaction) -> Result<(), 
 
 /// The checks of `validate_transaction` that do not depend on the other
 /// pending transactions of the sender: format, signature and address rules.
-fn validate_transaction_stateless(chain: &Blockchain, tx: &Transaction) -> Result<(), ValidationError> {
+fn validate_transaction_stateless(
+    chain: &Blockchain,
+    tx: &Transaction,
+) -> Result<(), ValidationError> {
     rule_txid_consistent(tx)?;
     rule_output_script_empty(tx)?; // unsigned script data is not allowed
     rule_address_format(&tx.from, chain)?;
@@ -1088,7 +1167,10 @@ pub fn validate_tx_for_block(
     height: u64,
 ) -> Result<(), ValidationError> {
     if is_special_tx(tx) {
-        return Err(ValidationError::new("E026", "special transaction in a block"));
+        return Err(ValidationError::new(
+            "E026",
+            "special transaction in a block",
+        ));
     }
     rule_txid_consistent(tx)?;
     rule_output_script_empty(tx)?; // unsigned script data is not allowed
@@ -1114,7 +1196,10 @@ pub fn validate_tx_for_block(
     if tx.nonce != expected {
         return Err(ValidationError::new(
             "E022",
-            format!("invalid nonce for {}: got {}, expected {}", tx.from, tx.nonce, expected),
+            format!(
+                "invalid nonce for {}: got {}, expected {}",
+                tx.from, tx.nonce, expected
+            ),
         ));
     }
     let need = tx
@@ -1125,7 +1210,10 @@ pub fn validate_tx_for_block(
     if balance < need {
         return Err(ValidationError::new(
             "E021",
-            format!("insufficient mature balance: required {} ald, available {} ald", need, balance),
+            format!(
+                "insufficient mature balance: required {} ald, available {} ald",
+                need, balance
+            ),
         ));
     }
     Ok(())
@@ -1148,7 +1236,10 @@ pub fn validate_block_transactions(
             // SECURITY FIX: this used to `continue`, so a block carrying a COINBASE/GENESIS
             // transaction passed validation here and only failed later in `stage_block`.
             // Reject it up front with the same code as `validate_tx_for_block`.
-            return Err(ValidationError::new("E026", "special transaction in a block"));
+            return Err(ValidationError::new(
+                "E026",
+                "special transaction in a block",
+            ));
         }
 
         // Strict rule: reject a block that contains the same txid twice.
@@ -1194,7 +1285,10 @@ pub fn validate_block_transactions(
         if tx.nonce != base_nonce {
             return Err(ValidationError::new(
                 "E022",
-                format!("invalid nonce for {}: got {}, expected {}", tx.from, tx.nonce, base_nonce),
+                format!(
+                    "invalid nonce for {}: got {}, expected {}",
+                    tx.from, tx.nonce, base_nonce
+                ),
             ));
         }
 
@@ -1210,12 +1304,16 @@ pub fn validate_block_transactions(
         if base_balance < need {
             return Err(ValidationError::new(
                 "E021",
-                format!("insufficient mature balance for {}: required {} ald, available {} ald", tx.from, need, base_balance),
+                format!(
+                    "insufficient mature balance for {}: required {} ald, available {} ald",
+                    tx.from, need, base_balance
+                ),
             ));
         }
 
-        let new_from = base_balance.checked_sub(need)
-            .ok_or_else(|| ValidationError::new("E023", "underflow during overlay balance calculation"))?;
+        let new_from = base_balance.checked_sub(need).ok_or_else(|| {
+            ValidationError::new("E023", "underflow during overlay balance calculation")
+        })?;
         overlay_balances.insert(tx.from.clone(), new_from);
 
         // For self-send, the amount is returned to the sender.
@@ -1226,17 +1324,24 @@ pub fn validate_block_transactions(
                 .unwrap_or_else(|| chain.mature_balance_at(&tx.to, height)); // SECURITY FIX: balance_of() counted immature coinbase, letting a block spend it
             let new_to = match to_balance.checked_add(tx.amount) {
                 Some(v) => v,
-                None => return Err(ValidationError::new("E024", "recipient balance overflows u64")),
+                None => {
+                    return Err(ValidationError::new(
+                        "E024",
+                        "recipient balance overflows u64",
+                    ))
+                }
             };
             overlay_balances.insert(tx.to.clone(), new_to);
         } else {
             // Refund the self-send amount back to sender (fee is burned).
-            let refunded = new_from.checked_add(tx.amount)
+            let refunded = new_from
+                .checked_add(tx.amount)
                 .ok_or_else(|| ValidationError::new("E024", "self-send refund overflow"))?;
             overlay_balances.insert(tx.from.clone(), refunded);
         }
 
-        let next_nonce = base_nonce.checked_add(1)
+        let next_nonce = base_nonce
+            .checked_add(1)
             .ok_or_else(|| ValidationError::new("E023", "nonce overflow in overlay"))?;
         overlay_nonces.insert(tx.from.clone(), next_nonce);
     }
@@ -1246,9 +1351,10 @@ pub fn validate_block_transactions(
 
 pub fn rule_block_chainwork(prev: &Block, cur: &Block) -> Result<(), ValidationError> {
     let expected_block_work = Block::compute_work(cur.nbits);
-    let expected_chainwork = prev.chainwork.checked_add(expected_block_work).ok_or_else(|| {
-        ValidationError::new("E051", "cumulative chainwork overflows u128")
-    })?;
+    let expected_chainwork = prev
+        .chainwork
+        .checked_add(expected_block_work)
+        .ok_or_else(|| ValidationError::new("E051", "cumulative chainwork overflows u128"))?;
     if cur.chainwork != expected_chainwork {
         return Err(ValidationError::new(
             "E051",
@@ -1290,12 +1396,18 @@ pub fn validate_block(
 
     // Verify total supply does not exceed MAX_MONEY after this block
     // Only the subsidy is newly created money; the fees inside `reward` already exist.
-    let new_supply = chain.circulating_supply().checked_add(block.subsidy)
+    let new_supply = chain
+        .circulating_supply()
+        .checked_add(block.subsidy)
         .ok_or_else(|| ValidationError::new("E041", "supply overflow"))?;
     if new_supply > spec::MAX_SUPPLY {
         return Err(ValidationError::new(
             "E041",
-            format!("new supply {} exceeds MAX_MONEY {}", new_supply, spec::MAX_SUPPLY)
+            format!(
+                "new supply {} exceeds MAX_MONEY {}",
+                new_supply,
+                spec::MAX_SUPPLY
+            ),
         ));
     }
 
@@ -1336,7 +1448,12 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
     for i in 1..chain.chain.len() {
         let (prev_hash, prev_index, prev_timestamp, prev_chainwork) = {
             let prev = &chain.chain[i - 1];
-            (prev.hash.clone(), prev.index, prev.timestamp, prev.chainwork)
+            (
+                prev.hash.clone(),
+                prev.index,
+                prev.timestamp,
+                prev.chainwork,
+            )
         };
         let (
             cur_index,
@@ -1371,42 +1488,79 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
 
         let expected_version = rules::block_version_at(cur_index);
         if cur_nversion != expected_version {
-            return Err(ValidationError::new("E028",
-                format!("unsupported block version {} at index {}: expected {}", cur_nversion, cur_index, expected_version)));
+            return Err(ValidationError::new(
+                "E028",
+                format!(
+                    "unsupported block version {} at index {}: expected {}",
+                    cur_nversion, cur_index, expected_version
+                ),
+            ));
         }
         if cur_index != prev_index + 1 {
-            return Err(ValidationError::new("E036",
-                format!("index of block {} is not sequential after block {}", cur_index, prev_index)));
+            return Err(ValidationError::new(
+                "E036",
+                format!(
+                    "index of block {} is not sequential after block {}",
+                    cur_index, prev_index
+                ),
+            ));
         }
         if cur_previous_hash != prev_hash {
-            return Err(ValidationError::new("E035",
-                format!("previous_hash of block {} does not match the hash of block {}", cur_index, prev_index)));
+            return Err(ValidationError::new(
+                "E035",
+                format!(
+                    "previous_hash of block {} does not match the hash of block {}",
+                    cur_index, prev_index
+                ),
+            ));
         }
         {
             let cur = &chain.chain[i];
             if cur.hash != cur.calculate_hash() {
-                return Err(ValidationError::new("E034",
-                    format!("hash of block {} is not consistent with its contents", cur_index)));
+                return Err(ValidationError::new(
+                    "E034",
+                    format!(
+                        "hash of block {} is not consistent with its contents",
+                        cur_index
+                    ),
+                ));
             }
             let expected_merkle = Block::compute_merkle_root(&cur.transactions);
             if cur.merkle_root != expected_merkle {
-                return Err(ValidationError::new("E043",
-                    format!("merkle root of block {} does not match: got {}, expected {}", cur_index, cur.merkle_root, expected_merkle)));
+                return Err(ValidationError::new(
+                    "E043",
+                    format!(
+                        "merkle root of block {} does not match: got {}, expected {}",
+                        cur_index, cur.merkle_root, expected_merkle
+                    ),
+                ));
             }
             rule_block_roots(cur)?;
             if !pow::block_meets_pow(cur) {
-                return Err(ValidationError::new("E037",
-                    format!("hash of block {} does not meet the target nbits {:#010x}", cur_index, cur.nbits)));
+                return Err(ValidationError::new(
+                    "E037",
+                    format!(
+                        "hash of block {} does not meet the target nbits {:#010x}",
+                        cur_index, cur.nbits
+                    ),
+                ));
             }
             if !crate::blockchain::checkpoint::verify(cur.index, &cur.hash) {
-                return Err(ValidationError::new("E038",
-                    format!("block {} violates a checkpoint", cur_index)));
+                return Err(ValidationError::new(
+                    "E038",
+                    format!("block {} violates a checkpoint", cur_index),
+                ));
             }
         }
         let expected_subsidy = Blockchain::calculate_reward(cur_index);
         if cur_subsidy != expected_subsidy {
-            return Err(ValidationError::new("E031",
-                format!("subsidy for block {} does not match the era: got {}, expected {}", cur_index, cur_subsidy, expected_subsidy)));
+            return Err(ValidationError::new(
+                "E031",
+                format!(
+                    "subsidy for block {} does not match the era: got {}, expected {}",
+                    cur_index, cur_subsidy, expected_subsidy
+                ),
+            ));
         }
         {
             // Uncles are checked against the chain as it was when the block
@@ -1417,8 +1571,13 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
         }
         let expected_reward = expected_block_reward(&chain.chain[i])?;
         if cur_reward != expected_reward {
-            return Err(ValidationError::new("E046",
-                format!("reward for block {} is invalid: got {}, expected {} (subsidy {} + fees {})", cur_index, cur_reward, expected_reward, cur_subsidy, cur_total_fees)));
+            return Err(ValidationError::new(
+                "E046",
+                format!(
+                    "reward for block {} is invalid: got {}, expected {} (subsidy {} + fees {})",
+                    cur_index, cur_reward, expected_reward, cur_subsidy, cur_total_fees
+                ),
+            ));
         }
         if cur_index != 0 {
             let expected_txid = xepay_crypto::sha3_256_hex(
@@ -1429,22 +1588,39 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
                     format!("coinbase_txid for block {} is inconsistent with index, mined_for, and timestamp", cur_index)));
             }
             if cur_mined_for.is_empty() {
-                return Err(ValidationError::new("E049",
-                    format!("block {} has an empty mined_for address", cur_index)));
+                return Err(ValidationError::new(
+                    "E049",
+                    format!("block {} has an empty mined_for address", cur_index),
+                ));
             }
             rule_address_format(&cur_mined_for, chain).map_err(|_| {
-                ValidationError::new("E049",
-                    format!("mined_for address of block {} is invalid: {}", cur_index, cur_mined_for))
+                ValidationError::new(
+                    "E049",
+                    format!(
+                        "mined_for address of block {} is invalid: {}",
+                        cur_index, cur_mined_for
+                    ),
+                )
             })?;
         }
         let tx_limit = rules::max_tx_per_block_at(cur_index);
         if cur_tx_count > tx_limit {
-            return Err(ValidationError::new("E030",
-                format!("block contains {} transactions, exceeding the limit of {}", cur_tx_count, tx_limit)));
+            return Err(ValidationError::new(
+                "E030",
+                format!(
+                    "block contains {} transactions, exceeding the limit of {}",
+                    cur_tx_count, tx_limit
+                ),
+            ));
         }
         if cur_timestamp < prev_timestamp {
-            return Err(ValidationError::new("E032",
-                format!("timestamp of block {} is earlier than block {}", cur_index, prev_index)));
+            return Err(ValidationError::new(
+                "E032",
+                format!(
+                    "timestamp of block {} is earlier than block {}",
+                    cur_index, prev_index
+                ),
+            ));
         }
 
         let now = crate::utils::now_millis();
@@ -1452,22 +1628,34 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
             rules::max_future_block_time_at(cur_index).saturating_mul(1000) as u128,
         );
         if cur_timestamp > max_future_time {
-             return Err(ValidationError::new("E050",
-                format!("timestamp of block {} is too far in the future", cur_index)));
+            return Err(ValidationError::new(
+                "E050",
+                format!("timestamp of block {} is too far in the future", cur_index),
+            ));
         }
 
         if cur_nbits != chain.nbits {
-            return Err(ValidationError::new("E033",
-                format!("nbits of block {:#010x} does not match chain nbits {:#010x}", cur_nbits, chain.nbits)));
+            return Err(ValidationError::new(
+                "E033",
+                format!(
+                    "nbits of block {:#010x} does not match chain nbits {:#010x}",
+                    cur_nbits, chain.nbits
+                ),
+            ));
         }
 
         let expected_block_work = Block::compute_work(cur_nbits);
-        let expected_chainwork = prev_chainwork.checked_add(expected_block_work).ok_or_else(|| {
-            ValidationError::new("E051", "cumulative chainwork overflows u128")
-        })?;
+        let expected_chainwork = prev_chainwork
+            .checked_add(expected_block_work)
+            .ok_or_else(|| ValidationError::new("E051", "cumulative chainwork overflows u128"))?;
         if cur_chainwork != expected_chainwork {
-            return Err(ValidationError::new("E051",
-                format!("chainwork of block {} is invalid: got {}, expected {}", cur_index, cur_chainwork, expected_chainwork)));
+            return Err(ValidationError::new(
+                "E051",
+                format!(
+                    "chainwork of block {} is invalid: got {}, expected {}",
+                    cur_index, cur_chainwork, expected_chainwork
+                ),
+            ));
         }
     }
 

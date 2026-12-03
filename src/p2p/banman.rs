@@ -186,7 +186,11 @@ fn subnet_matches(subnet: &str, ip: &IpAddr) -> bool {
             if prefix_len >= 32 {
                 net_bits == addr_bits
             } else {
-                let mask = if prefix_len == 0 { 0 } else { !0u32 << (32 - prefix_len) };
+                let mask = if prefix_len == 0 {
+                    0
+                } else {
+                    !0u32 << (32 - prefix_len)
+                };
                 (net_bits & mask) == (addr_bits & mask)
             }
         }
@@ -196,7 +200,11 @@ fn subnet_matches(subnet: &str, ip: &IpAddr) -> bool {
             if prefix_len >= 128 {
                 net_bits == addr_bits
             } else {
-                let mask = if prefix_len == 0 { 0 } else { !0u128 << (128 - prefix_len) };
+                let mask = if prefix_len == 0 {
+                    0
+                } else {
+                    !0u128 << (128 - prefix_len)
+                };
                 (net_bits & mask) == (addr_bits & mask)
             }
         }

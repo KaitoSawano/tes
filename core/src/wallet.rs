@@ -18,10 +18,10 @@ use crate::util::{ct_eq_32, os_random_32, secure_zero, xephash}; // helpers
 
 /// Wallet of one account.
 pub struct Wallet {
-    master_seed: [u8; 32],           // secret root of all keys (wiped on drop)
-    address: Address,                // permanent account address (from key 0)
-    key_index: u64,                  // index of the key that signs the next transaction
-    algo_switch_index: Option<u64>,  // first key index that uses the future algorithm
+    master_seed: [u8; 32],          // secret root of all keys (wiped on drop)
+    address: Address,               // permanent account address (from key 0)
+    key_index: u64,                 // index of the key that signs the next transaction
+    algo_switch_index: Option<u64>, // first key index that uses the future algorithm
 }
 
 impl Wallet {
@@ -106,8 +106,16 @@ impl Wallet {
     pub fn sign_tx_core(&self, index: u64, core: TxCore) -> Result<Transaction, WalletError> {
         let algo_id = self.algo_at(index);
         let digest = core.signing_digest(algo_id); // domain-separated digest
-        let (public_key, signature) = scheme::sign_digest(&self.master_seed, algo_id, index, &digest)?;
-        Ok(Transaction { core, witness: TxWitness { algo_id, public_key, signature } })
+        let (public_key, signature) =
+            scheme::sign_digest(&self.master_seed, algo_id, index, &digest)?;
+        Ok(Transaction {
+            core,
+            witness: TxWitness {
+                algo_id,
+                public_key,
+                signature,
+            },
+        })
     }
 
     /// Build and sign a payment from `account` (the on-chain state of this wallet).

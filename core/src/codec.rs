@@ -20,7 +20,9 @@ pub struct Writer {
 impl Writer {
     /// Empty writer with room for `n` bytes.
     pub fn with_capacity(n: usize) -> Self {
-        Writer { buf: Vec::with_capacity(n) }
+        Writer {
+            buf: Vec::with_capacity(n),
+        }
     }
 
     /// Append one byte.

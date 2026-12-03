@@ -26,7 +26,9 @@ use crate::p2p::inv::InventoryManager;
 use crate::p2p::message::{BlockLocator, InvType, Inventory, Message};
 use crate::p2p::peer::{ConnectionType, PeerState};
 use crate::p2p::peer_manager::{PeerEvent, PeerManager};
-use crate::p2p::sync::{BlockOutcome, SyncState, MAX_BLOCKS_IN_TRANSIT_PER_PEER, MAX_HEADERS_RESULTS};
+use crate::p2p::sync::{
+    BlockOutcome, SyncState, MAX_BLOCKS_IN_TRANSIT_PER_PEER, MAX_HEADERS_RESULTS,
+};
 use crate::utils::{format_datetime, now_millis};
 use crate::validation;
 
@@ -404,13 +406,14 @@ impl Network {
     /// outbound slot, and the attempt is cut off after 10 seconds so a dead host
     /// can never hold up the network loop.
     async fn connect_manual(&mut self, node: &str) {
-        let resolved = match tokio::time::timeout(Duration::from_secs(5), dns_seed::resolve_one(node)).await {
-            Ok(v) => v,
-            Err(_) => {
-                eprintln!("[p2p] addnode: resolving {} timed out", node);
-                return;
-            }
-        };
+        let resolved =
+            match tokio::time::timeout(Duration::from_secs(5), dns_seed::resolve_one(node)).await {
+                Ok(v) => v,
+                Err(_) => {
+                    eprintln!("[p2p] addnode: resolving {} timed out", node);
+                    return;
+                }
+            };
         let connected: HashSet<SocketAddr> = self
             .peer_manager
             .all_peers()
@@ -530,9 +533,7 @@ impl Network {
         self.addr_book.prune(Duration::from_secs(3600));
         self.sync_state.expire_requests();
 
-        let stalling_peers = self
-            .sync_state
-            .check_stalling_peers(self.stalling_timeout);
+        let stalling_peers = self.sync_state.check_stalling_peers(self.stalling_timeout);
         for peer_id in stalling_peers {
             // Do not disconnect a stalling peer. The peer may be slow, or
             // it may need to fetch the requested blocks itself before it
@@ -633,7 +634,8 @@ impl Network {
                 continue;
             }
 
-            let available_slots = MAX_BLOCKS_IN_TRANSIT_PER_PEER.saturating_sub(peer_state.in_flight.len());
+            let available_slots =
+                MAX_BLOCKS_IN_TRANSIT_PER_PEER.saturating_sub(peer_state.in_flight.len());
             let mut peer_requests = Vec::new();
 
             for height in window_start..window_end {
@@ -1495,7 +1497,10 @@ impl Network {
             Some(p) => p,
             None => {
                 if orphan_debug_enabled() {
-                    println!("[p2p] headers from {} do not connect; sending getheaders", id);
+                    println!(
+                        "[p2p] headers from {} do not connect; sending getheaders",
+                        id
+                    );
                 }
                 self.send_getheaders(id).await;
                 return;
@@ -1645,10 +1650,7 @@ impl Network {
             Ok(BlockOutcome::SideChain) => {
                 self.inv.add_block(&hash);
                 self.sync_state.connected_block(&hash);
-                println!(
-                    "[p2p] block {} from {} stored on a side branch",
-                    height, id
-                );
+                println!("[p2p] block {} from {} stored on a side branch", height, id);
             }
             Ok(BlockOutcome::Reorganized) => {
                 self.inv.add_block(&hash);
@@ -1693,12 +1695,8 @@ impl Network {
                     self.inv.add_block(&hash);
                     self.sync_state.connected_block(&hash);
                 } else {
-                    self.punish(
-                        id,
-                        50,
-                        &format!("block rejected: [{}] {}", code, message),
-                    )
-                    .await;
+                    self.punish(id, 50, &format!("block rejected: [{}] {}", code, message))
+                        .await;
                 }
             }
             Err(e) => {
@@ -1943,7 +1941,13 @@ pub fn spawn(
     peer_registry: PeerRegistry,
     command_rx: mpsc::Receiver<NetworkCommand>,
 ) -> tokio::task::JoinHandle<Result<(), String>> {
-    spawn_with_added_nodes(config, chain, peer_registry, command_rx, addnode::new_list())
+    spawn_with_added_nodes(
+        config,
+        chain,
+        peer_registry,
+        command_rx,
+        addnode::new_list(),
+    )
 }
 
 /// Like `spawn`, with the list of added nodes shared with the RPC server.
@@ -1955,7 +1959,8 @@ pub fn spawn_with_added_nodes(
     added_nodes: AddedNodeList,
 ) -> tokio::task::JoinHandle<Result<(), String>> {
     tokio::spawn(async move {
-        let mut net = Network::new(config, chain, peer_registry, command_rx).with_added_nodes(added_nodes);
+        let mut net =
+            Network::new(config, chain, peer_registry, command_rx).with_added_nodes(added_nodes);
         net.run().await
     })
 }

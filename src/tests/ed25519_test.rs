@@ -40,7 +40,11 @@ fn verify_rejects_wrong_message_wrong_key_and_bad_sizes() {
     let msg = digest(b"hello xepay");
     let sig = sign::sign(&key.secret_key, &msg).expect("signing failed");
 
-    assert!(!verify::verify(&key.public_key, &digest(b"other message"), &sig)); // other message
+    assert!(!verify::verify(
+        &key.public_key,
+        &digest(b"other message"),
+        &sig
+    )); // other message
     assert!(!verify::verify(&other_key.public_key, &msg, &sig)); // other key
     assert!(!verify::verify(&key.public_key[..31], &msg, &sig)); // short key
     assert!(!verify::verify(&key.public_key, &msg, &sig[..63])); // short signature
@@ -151,7 +155,9 @@ fn rfc8032_known_answer_vectors() {
 
         // The public key of the seed is the RFC public key.
         let seed: [u8; 32] = sk.as_slice().try_into().expect("32 byte seed");
-        let derived = ed25519_dalek::SigningKey::from_bytes(&seed).verifying_key().to_bytes();
+        let derived = ed25519_dalek::SigningKey::from_bytes(&seed)
+            .verifying_key()
+            .to_bytes();
         assert_eq!(derived.to_vec(), pk);
 
         // Ed25519 signing is deterministic, so our signer must give exactly the RFC signature.

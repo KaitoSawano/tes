@@ -18,8 +18,7 @@ fn main() {
         rpc::DEFAULT_RPC_ADDR
     );
 
-    let target_address =
-        std::env::var("XEPC_MINE_FOR").unwrap_or_else(|_| "UNKNOWN".to_string());
+    let target_address = std::env::var("XEPC_MINE_FOR").unwrap_or_else(|_| "UNKNOWN".to_string());
 
     if target_address == "UNKNOWN" {
         println!("[miner] XEPC_MINE_FOR is not set. Set it to a valid XEPAY address.");
@@ -27,7 +26,8 @@ fn main() {
     }
 
     loop {
-        let template = match rpc::call("getblocktemplate", vec![serde_json::json!(target_address)]) {
+        let template = match rpc::call("getblocktemplate", vec![serde_json::json!(target_address)])
+        {
             Ok(r) if r.ok => r.result,
             Ok(r) => {
                 println!("[miner] node rejected the request: {}", r.error);
@@ -60,9 +60,21 @@ fn main() {
             }
         };
 
-        let subsidy_ald = template["subsidy_ald"].as_str().unwrap_or("0").parse::<u64>().unwrap_or(0);
-        let total_fees_ald = template["total_fees_ald"].as_str().unwrap_or("0").parse::<u64>().unwrap_or(0);
-        let reward_ald = template["reward_ald"].as_str().unwrap_or("0").parse::<u64>().unwrap_or(0);
+        let subsidy_ald = template["subsidy_ald"]
+            .as_str()
+            .unwrap_or("0")
+            .parse::<u64>()
+            .unwrap_or(0);
+        let total_fees_ald = template["total_fees_ald"]
+            .as_str()
+            .unwrap_or("0")
+            .parse::<u64>()
+            .unwrap_or(0);
+        let reward_ald = template["reward_ald"]
+            .as_str()
+            .unwrap_or("0")
+            .parse::<u64>()
+            .unwrap_or(0);
 
         let mempool: Vec<Transaction> =
             serde_json::from_value(template["mempool"].clone()).unwrap_or_default();
@@ -83,9 +95,9 @@ fn main() {
             target_address.clone(),
             previous_chainwork,
         ) {
-            Ok(b) => b.with_uncles(uncles).with_state_root(
-                template["state_root"].as_str().unwrap_or("").to_string(),
-            ),
+            Ok(b) => b
+                .with_uncles(uncles)
+                .with_state_root(template["state_root"].as_str().unwrap_or("").to_string()),
             Err(e) => {
                 println!("[miner] failed to create block: {}", e);
                 std::thread::sleep(std::time::Duration::from_secs(1));

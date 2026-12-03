@@ -43,7 +43,10 @@ fn key_from_master(master: &[u8; SECRET_KEY_SIZE], index: u64) -> KeyPair {
     let public_key = signing_key.verifying_key().to_bytes().to_vec();
     let secret_key = seed.to_vec();
     wipe(&mut seed); // wipe the stack copy
-    KeyPair { public_key, secret_key }
+    KeyPair {
+        public_key,
+        secret_key,
+    }
 }
 
 impl KeyPair {

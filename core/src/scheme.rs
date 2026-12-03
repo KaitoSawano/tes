@@ -62,16 +62,18 @@ fn verify_ed25519(
     signature: &[u8],
 ) -> Result<(), ConsensusError> {
     // Exact lengths first; try_into fails (never panics) on any other size.
-    let pk_bytes: [u8; ED25519_PUBLIC_KEY_LEN] =
-        public_key.try_into().map_err(|_| ConsensusError::BadKeyLength)?;
-    let sig_bytes: [u8; ED25519_SIGNATURE_LEN] =
-        signature.try_into().map_err(|_| ConsensusError::BadSignatureLength)?;
+    let pk_bytes: [u8; ED25519_PUBLIC_KEY_LEN] = public_key
+        .try_into()
+        .map_err(|_| ConsensusError::BadKeyLength)?;
+    let sig_bytes: [u8; ED25519_SIGNATURE_LEN] = signature
+        .try_into()
+        .map_err(|_| ConsensusError::BadSignatureLength)?;
     // Decode the point; invalid encodings are rejected here.
     let verifying_key =
         VerifyingKey::from_bytes(&pk_bytes).map_err(|_| ConsensusError::InvalidPublicKey)?;
     let sig = Signature::from_bytes(&sig_bytes); // raw R || S, no checks yet
-    // verify_strict rejects non-canonical S (S >= L, malleability) and
-    // small-order / identity keys and R values.
+                                                 // verify_strict rejects non-canonical S (S >= L, malleability) and
+                                                 // small-order / identity keys and R values.
     verifying_key
         .verify_strict(digest, &sig)
         .map_err(|_| ConsensusError::InvalidSignature)

@@ -14,19 +14,50 @@ const PORT: u16 = 7555;
 
 #[test]
 fn nodes_are_normalized_to_host_and_port() {
-    assert_eq!(normalize_node("203.0.113.10", PORT).unwrap(), "203.0.113.10:7555");
-    assert_eq!(normalize_node("203.0.113.10:9000", PORT).unwrap(), "203.0.113.10:9000");
-    assert_eq!(normalize_node("  Seed.Example.COM ", PORT).unwrap(), "seed.example.com:7555");
-    assert_eq!(normalize_node("seed.example.com:81", PORT).unwrap(), "seed.example.com:81");
+    assert_eq!(
+        normalize_node("203.0.113.10", PORT).unwrap(),
+        "203.0.113.10:7555"
+    );
+    assert_eq!(
+        normalize_node("203.0.113.10:9000", PORT).unwrap(),
+        "203.0.113.10:9000"
+    );
+    assert_eq!(
+        normalize_node("  Seed.Example.COM ", PORT).unwrap(),
+        "seed.example.com:7555"
+    );
+    assert_eq!(
+        normalize_node("seed.example.com:81", PORT).unwrap(),
+        "seed.example.com:81"
+    );
     assert_eq!(normalize_node("[::1]:9000", PORT).unwrap(), "[::1]:9000");
     assert_eq!(normalize_node("::1", PORT).unwrap(), "[::1]:7555");
-    assert_eq!(normalize_node("[2001:db8::1]", PORT).unwrap(), "[2001:db8::1]:7555");
+    assert_eq!(
+        normalize_node("[2001:db8::1]", PORT).unwrap(),
+        "[2001:db8::1]:7555"
+    );
 }
 
 #[test]
 fn bad_nodes_are_refused() {
-    for bad in ["", "   ", "a b", "host:0", "host:99999", "host:abc", "-host", ".host", "ho/st", "[::zz]", "http://x"] {
-        assert!(normalize_node(bad, PORT).is_err(), "{:?} must be refused", bad);
+    for bad in [
+        "",
+        "   ",
+        "a b",
+        "host:0",
+        "host:99999",
+        "host:abc",
+        "-host",
+        ".host",
+        "ho/st",
+        "[::zz]",
+        "http://x",
+    ] {
+        assert!(
+            normalize_node(bad, PORT).is_err(),
+            "{:?} must be refused",
+            bad
+        );
     }
 }
 
@@ -44,7 +75,10 @@ fn add_and_remove_follow_bitcoin_core() {
         addnode::add(&list, "seed.example.com:7555", PORT).unwrap_err(),
         "Error: Node already added"
     );
-    assert_eq!(addnode::snapshot(&list), vec!["203.0.113.10:7555", "seed.example.com:7555"]);
+    assert_eq!(
+        addnode::snapshot(&list),
+        vec!["203.0.113.10:7555", "seed.example.com:7555"]
+    );
 
     // Removing a node that is not on the list is an error, removing a listed one works.
     assert_eq!(
@@ -76,12 +110,26 @@ fn a_manual_connection_does_not_use_an_automatic_outbound_slot() {
     );
     assert!(pm.can_add_outbound_full_relay());
     let id = pm
-        .add_peer("203.0.113.10:7555".parse().unwrap(), ConnectionType::Manual, 0)
+        .add_peer(
+            "203.0.113.10:7555".parse().unwrap(),
+            ConnectionType::Manual,
+            0,
+        )
         .expect("manual peer");
-    assert!(pm.get(id).unwrap().outbound, "a manual connection is an outbound one");
+    assert!(
+        pm.get(id).unwrap().outbound,
+        "a manual connection is an outbound one"
+    );
     assert!(pm.can_add_outbound_full_relay(), "the slot is still free");
     assert!(pm.can_add_outbound_block_relay());
-    pm.add_peer("203.0.113.11:7555".parse().unwrap(), ConnectionType::OutboundFullRelay, 0)
-        .expect("normal peer");
-    assert!(!pm.can_add_outbound_full_relay(), "a normal peer does use the slot");
+    pm.add_peer(
+        "203.0.113.11:7555".parse().unwrap(),
+        ConnectionType::OutboundFullRelay,
+        0,
+    )
+    .expect("normal peer");
+    assert!(
+        !pm.can_add_outbound_full_relay(),
+        "a normal peer does use the slot"
+    );
 }

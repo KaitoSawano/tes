@@ -225,7 +225,10 @@ impl TxWitness {
     /// Deterministic encoding.
     pub fn to_bytes(&self) -> Result<Vec<u8>, ConsensusError> {
         let mut w = Writer::with_capacity(
-            self.public_key.len().saturating_add(self.signature.len()).saturating_add(5),
+            self.public_key
+                .len()
+                .saturating_add(self.signature.len())
+                .saturating_add(5),
         );
         self.write(&mut w)?;
         Ok(w.into_bytes())
@@ -271,7 +274,12 @@ impl Transaction {
 
     /// Deterministic encoding.
     pub fn to_bytes(&self) -> Result<Vec<u8>, ConsensusError> {
-        let mut w = Writer::with_capacity(TxCore::ENCODED_LEN.saturating_add(self.witness.public_key.len()).saturating_add(self.witness.signature.len()).saturating_add(5));
+        let mut w = Writer::with_capacity(
+            TxCore::ENCODED_LEN
+                .saturating_add(self.witness.public_key.len())
+                .saturating_add(self.witness.signature.len())
+                .saturating_add(5),
+        );
         self.write(&mut w)?;
         Ok(w.into_bytes())
     }

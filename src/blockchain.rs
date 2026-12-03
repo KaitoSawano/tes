@@ -74,19 +74,17 @@ pub enum SoftForkState {
     Failed,
 }
 
-pub const SOFT_FORK_DEPLOYMENTS: &[(&str, SoftForkDeployment)] = &[
-    (
-        "disable_legacy_addresses",
-        SoftForkDeployment {
-            bit: 0,
-            start_time: NEVER_ACTIVE,
-            timeout: NO_TIMEOUT,
-            min_activation_height: 0,
-            period: 2016,
-            threshold: 1916,
-        },
-    ),
-];
+pub const SOFT_FORK_DEPLOYMENTS: &[(&str, SoftForkDeployment)] = &[(
+    "disable_legacy_addresses",
+    SoftForkDeployment {
+        bit: 0,
+        start_time: NEVER_ACTIVE,
+        timeout: NO_TIMEOUT,
+        min_activation_height: 0,
+        period: 2016,
+        threshold: 1916,
+    },
+)];
 
 pub fn get_softfork_deployment(name: &str) -> Option<&'static SoftForkDeployment> {
     SOFT_FORK_DEPLOYMENTS
@@ -308,11 +306,16 @@ pub mod checkpoint {
             }
             if let Some(p) = previous {
                 if c.height <= p {
-                    return Err(format!("checkpoint {} is not above the previous one", c.height));
+                    return Err(format!(
+                        "checkpoint {} is not above the previous one",
+                        c.height
+                    ));
                 }
             }
             let ok = c.hash.len() == 64
-                && c.hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+                && c.hash
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
             if !ok {
                 return Err(format!("checkpoint {} has a malformed hash", c.height));
             }
@@ -428,9 +431,9 @@ pub use spec::symbol;
 pub use spec::version;
 
 pub use spec::ald_per_xepc;
+pub use spec::ALD_PER_XEPC;
 pub use spec::UNIT_NAME;
 pub use spec::UNIT_SYMBOL;
-pub use spec::ALD_PER_XEPC;
 
 pub fn max_tx_per_block() -> usize {
     rules::MAX_TX_PER_BLOCK
@@ -507,7 +510,9 @@ impl Blockchain {
     /// `reward` are moved from the senders to the miner and were already counted.
     pub fn circulating_supply(&self) -> u64 {
         // Sum the subsidy (not `reward`, which also contains the fees) of every block.
-        self.chain.iter().fold(0u64, |acc, b| acc.saturating_add(b.subsidy))
+        self.chain
+            .iter()
+            .fold(0u64, |acc, b| acc.saturating_add(b.subsidy))
     }
 
     pub fn calculate_reward(height: u64) -> u64 {
@@ -539,8 +544,10 @@ impl Blockchain {
     }
 
     pub fn blocks_until_halving(&self) -> u64 {
-        let (start, interval) =
-            crate::consensus::rules::reward_segment_in(crate::consensus::rules::rule_schedule(), self.height());
+        let (start, interval) = crate::consensus::rules::reward_segment_in(
+            crate::consensus::rules::rule_schedule(),
+            self.height(),
+        );
         let done = self.height().saturating_sub(start) / interval;
         let next = start.saturating_add(done.saturating_add(1).saturating_mul(interval));
         next.saturating_sub(self.height())
@@ -574,7 +581,10 @@ impl Blockchain {
         let base = self.state.nonce_of(addr);
         let mut next = base;
         loop {
-            let has = self.mempool.iter().any(|tx| tx.from == addr && tx.nonce == next);
+            let has = self
+                .mempool
+                .iter()
+                .any(|tx| tx.from == addr && tx.nonce == next);
             if !has {
                 return next;
             }
@@ -593,7 +603,11 @@ impl Blockchain {
         let mut auth = self.state.auth_hash_of(addr)?; // on-chain expectation
         let mut nonce = self.nonce_of(addr); // first nonce that is not mined yet
         while nonce < upto_nonce {
-            match self.mempool.iter().find(|t| t.from == addr && t.nonce == nonce) {
+            match self
+                .mempool
+                .iter()
+                .find(|t| t.from == addr && t.nonce == nonce)
+            {
                 Some(t) => {
                     auth = t.next_auth_hash.clone(); // that transaction rotates the key
                     nonce = nonce.checked_add(1)?;
@@ -691,7 +705,12 @@ impl Blockchain {
         )
     }
 
-    pub fn credit_reward(&mut self, miner: &str, reward: u64, block_height: u64) -> Result<(), String> {
+    pub fn credit_reward(
+        &mut self,
+        miner: &str,
+        reward: u64,
+        block_height: u64,
+    ) -> Result<(), String> {
         if !self.addresses.contains(&miner.to_string()) {
             self.addresses.push(miner.to_string());
         }
@@ -703,7 +722,15 @@ impl Blockchain {
     }
 
     pub fn tx_size_bytes(tx: &Transaction) -> usize {
-        let base = 32 + tx.from.len() + tx.to.len() + 8 + 8 + 8 + tx.public_key.len() + tx.signature.len() + tx.next_auth_hash.len();
+        let base = 32
+            + tx.from.len()
+            + tx.to.len()
+            + 8
+            + 8
+            + 8
+            + tx.public_key.len()
+            + tx.signature.len()
+            + tx.next_auth_hash.len();
         base + tx.note.len()
     }
 
@@ -871,7 +898,10 @@ impl Blockchain {
         let height = self.height(); // same height the mempool admission rule uses
         let mut by_sender: BTreeMap<String, Vec<Transaction>> = BTreeMap::new(); // pending transactions per sender
         for tx in self.mempool.iter() {
-            by_sender.entry(tx.from.clone()).or_default().push(tx.clone()); // group a copy by its sender
+            by_sender
+                .entry(tx.from.clone())
+                .or_default()
+                .push(tx.clone()); // group a copy by its sender
         }
         let mut keep: std::collections::HashSet<String> = std::collections::HashSet::new(); // txids that stay
         for (sender, mut txs) in by_sender {
@@ -891,7 +921,7 @@ impl Blockchain {
                 }
                 budget -= cost; // reserve the coins for this transaction
                 expected = match expected.checked_add(1) {
-                    Some(v) => v, // the next transaction of this sender needs the next nonce
+                    Some(v) => v,  // the next transaction of this sender needs the next nonce
                     None => break, // nonce space exhausted
                 };
                 keep.insert(tx.txid.clone()); // this transaction can still be mined
@@ -902,7 +932,10 @@ impl Blockchain {
         self.mempool_timestamps.retain(|id, _| keep.contains(id)); // keep the arrival-time map in sync
         let removed = before - self.mempool.len(); // how many entries were dropped
         if removed > 0 {
-            println!("[mempool] Removed {} unusable transaction(s) after a new block", removed);
+            println!(
+                "[mempool] Removed {} unusable transaction(s) after a new block",
+                removed
+            );
         }
     }
 
@@ -953,7 +986,10 @@ impl Blockchain {
             return Err("transaction is already in the mempool".to_string());
         }
 
-        let rbf_pos = self.mempool.iter().position(|t| t.from == tx.from && t.nonce == tx.nonce);
+        let rbf_pos = self
+            .mempool
+            .iter()
+            .position(|t| t.from == tx.from && t.nonce == tx.nonce);
 
         // Holds the entry removed for replacement so it can be restored if the
         // new transaction turns out to be invalid.
@@ -1046,7 +1082,10 @@ impl Blockchain {
                 tx.txid, fee_rate
             );
             self.restore_replaced(replaced); // keep the original entry
-            return Err("mempool is full and the fee rate is too low to evict a cheaper transaction".to_string());
+            return Err(
+                "mempool is full and the fee rate is too low to evict a cheaper transaction"
+                    .to_string(),
+            );
         }
 
         let now = (crate::utils::now_millis() / 1000) as u64;
@@ -1094,7 +1133,10 @@ impl Blockchain {
                     &tx.next_auth_hash,
                 )
                 .map_err(|e| {
-                    format!("failed to apply tx {} in block {}: {}", tx.txid, block.index, e)
+                    format!(
+                        "failed to apply tx {} in block {}: {}",
+                        tx.txid, block.index, e
+                    )
                 })?;
         }
         self.note_address(&block.mined_for);
@@ -1109,7 +1151,12 @@ impl Blockchain {
             self.note_address(&u.mined_for);
             self.state
                 .credit_reward(&u.mined_for, uncle_reward, block.index)
-                .map_err(|e| format!("failed to credit uncle reward for block {}: {}", block.index, e))?;
+                .map_err(|e| {
+                    format!(
+                        "failed to credit uncle reward for block {}: {}",
+                        block.index, e
+                    )
+                })?;
         }
         self.state.pending_root()
     }
@@ -1319,7 +1366,8 @@ impl Blockchain {
             .ok_or_else(|| "block reward overflow".to_string())?;
         self.state.credit_reward(miner, reward, next_index)?;
         for u in uncles {
-            self.state.credit_reward(&u.mined_for, uncle_reward, next_index)?;
+            self.state
+                .credit_reward(&u.mined_for, uncle_reward, next_index)?;
         }
         let root = self.state.pending_root()?;
         Ok((valid, fees, root))
@@ -1379,11 +1427,7 @@ impl Blockchain {
     ///
     /// The window is measured with the median-time-past at both ends, so single
     /// timestamps cannot skew it, and `compute_retarget` applies the 0.25x-4x clamp.
-    pub fn nbits_after_view(
-        tip: u64,
-        tip_nbits: u32,
-        ts_at: &dyn Fn(u64) -> Option<u128>,
-    ) -> u32 {
+    pub fn nbits_after_view(tip: u64, tip_nbits: u32, ts_at: &dyn Fn(u64) -> Option<u128>) -> u32 {
         let net = spec::current_network();
         if net == spec::Network::Regtest {
             return net.genesis_nbits(); // regtest never retargets
@@ -1481,7 +1525,8 @@ pub(crate) fn scale_target(target: &[u8; 32], scale_256: u128) -> [u8; 32] {
 }
 
 /// The proof-of-work limit (easiest allowed target) as 32 bytes.
-pub(crate) fn pow_limit_bytes() -> [u8; 32] { // pub(crate): also used by header validation
+pub(crate) fn pow_limit_bytes() -> [u8; 32] {
+    // pub(crate): also used by header validation
     let mut out = [0xffu8; 32]; // fallback: no limit
     if let Ok(b) = hex::decode(cpow::pow_limit()) {
         if b.len() == 32 {

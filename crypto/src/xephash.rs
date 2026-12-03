@@ -219,7 +219,7 @@ impl Cache {
         }
         let n = cache_items as usize; // item count as usize
         let mut items: Vec<Item> = Vec::new(); // the cache
-        // Reserve memory without aborting the process when it is unavailable.
+                                               // Reserve memory without aborting the process when it is unavailable.
         items
             .try_reserve_exact(n)
             .map_err(|_| XephashError::OutOfMemory)?;
@@ -270,10 +270,10 @@ impl Cache {
             return [0u8; ITEM_BYTES]; // unreachable for a generated cache
         }
         let n32 = n as u32; // cache size as u32 (<= MAX_CACHE_ITEMS)
-        // Start from the cache item at the same position (wrapping).
+                            // Start from the cache item at the same position (wrapping).
         let mut mix = item_to_words(&self.item(index as usize % n));
         mix[0] ^= index; // bind the item to its index
-        // Hash the start value so the walk begins at a pseudo-random point.
+                         // Hash the start value so the walk begins at a pseudo-random point.
         mix = item_to_words(&sha3_256(&words_to_item(&mix)));
         // Fold DATASET_PARENTS pseudo-random cache items into the mix.
         for j in 0..DATASET_PARENTS {
@@ -312,14 +312,14 @@ impl Dataset {
         }
         let n = dataset_items as usize; // item count as usize
         let mut items: Vec<Item> = Vec::new(); // the dataset
-        // Reserve memory without aborting the process when it is unavailable.
+                                               // Reserve memory without aborting the process when it is unavailable.
         items
             .try_reserve_exact(n)
             .map_err(|_| XephashError::OutOfMemory)?;
         items.resize(n, [0u8; ITEM_BYTES]); // zero-filled, capacity already reserved
         let threads = threads.clamp(1, 64); // sane thread count
         let chunk = n.div_ceil(threads); // items per thread (>= 1 because n >= 16)
-        // Scoped threads borrow `cache` and their own slice of `items`.
+                                         // Scoped threads borrow `cache` and their own slice of `items`.
         std::thread::scope(|scope| {
             for (ci, slice) in items.chunks_mut(chunk).enumerate() {
                 let base = ci * chunk; // index of the first item of this chunk
@@ -459,8 +459,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Thread-safe holder of the per-epoch cache and the optional full dataset.
 pub struct Engine {
-    params: Params,                          // size parameters of this network
-    caches: Mutex<Vec<(u64, Arc<Cache>)>>,   // at most two epochs kept (current + neighbour)
+    params: Params,                           // size parameters of this network
+    caches: Mutex<Vec<(u64, Arc<Cache>)>>,    // at most two epochs kept (current + neighbour)
     full: Mutex<Option<(u64, Arc<Dataset>)>>, // full dataset of one epoch (miners only)
 }
 
@@ -522,7 +522,7 @@ impl Engine {
         threads: usize,
     ) -> Result<Arc<Dataset>, XephashError> {
         let epoch = self.params.epoch_of(block_number)?; // epoch of the block
-        // The lock is held while generating so only one thread builds it.
+                                                         // The lock is held while generating so only one thread builds it.
         let mut guard = lock(&self.full);
         if let Some((e, d)) = guard.as_ref() {
             if *e == epoch {
@@ -713,20 +713,47 @@ mod tests {
     #[test]
     fn invalid_parameters_are_rejected_without_panic() {
         let bad = |p: Params| p.validate().is_err();
-        assert!(bad(Params { cache_items: 8, ..SMALL })); // cache too small
-        assert!(bad(Params { cache_items: MAX_CACHE_ITEMS + 1, ..SMALL })); // cache too big
-        assert!(bad(Params { dataset_items: 250, ..SMALL })); // not a multiple of 4
-        assert!(bad(Params { dataset_items: 8, ..SMALL })); // dataset too small
-        assert!(bad(Params { dataset_items: MAX_DATASET_ITEMS + 4, ..SMALL })); // too big
-        assert!(bad(Params { epoch_length: 0, ..SMALL })); // zero epoch length
-        assert!(Engine::new(Params { epoch_length: 0, ..SMALL }).is_err());
-        assert!(Params { epoch_length: 0, ..SMALL }.epoch_of(5).is_err());
+        assert!(bad(Params {
+            cache_items: 8,
+            ..SMALL
+        })); // cache too small
+        assert!(bad(Params {
+            cache_items: MAX_CACHE_ITEMS + 1,
+            ..SMALL
+        })); // cache too big
+        assert!(bad(Params {
+            dataset_items: 250,
+            ..SMALL
+        })); // not a multiple of 4
+        assert!(bad(Params {
+            dataset_items: 8,
+            ..SMALL
+        })); // dataset too small
+        assert!(bad(Params {
+            dataset_items: MAX_DATASET_ITEMS + 4,
+            ..SMALL
+        })); // too big
+        assert!(bad(Params {
+            epoch_length: 0,
+            ..SMALL
+        })); // zero epoch length
+        assert!(Engine::new(Params {
+            epoch_length: 0,
+            ..SMALL
+        })
+        .is_err());
+        assert!(Params {
+            epoch_length: 0,
+            ..SMALL
+        }
+        .epoch_of(5)
+        .is_err());
         assert!(Cache::generate(&[0u8; 32], 4).is_err());
         let cache = Cache::generate(&[0u8; 32], 16).unwrap();
         assert!(Dataset::generate(&cache, 10, 1).is_err());
         assert!(hashimoto_light(&cache, 10, &header(), 0).is_err());
         assert!(SMALL.epoch_of(u64::MAX).is_err()); // epoch above MAX_EPOCH
-        // The shipped network parameters are valid.
+                                                    // The shipped network parameters are valid.
         assert!(Params::MAIN.validate().is_ok());
         assert!(Params::TEST.validate().is_ok());
         assert!(Params::REGTEST.validate().is_ok());

@@ -34,7 +34,8 @@ use crate::transaction::Transaction; // Genesis transactions and the key encodin
 // The message embedded in the genesis coinbase transaction.
 pub const GENESIS_MESSAGE: &str = "XEPAY Genesis - 2026";
 // The secret embedded in the genesis secret transaction.
-pub const GENESIS_SECRET: &str = "ID Today 01/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code";
+pub const GENESIS_SECRET: &str =
+    "ID Today 01/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code";
 
 // ----------------------------------------------------------------------
 // Genesis output script (P2PK, same format as the reference implementation)
@@ -128,14 +129,17 @@ pub const REGTEST_EXPECTED_GENESIS_NONCE: u64 = 3;
 // ----------------------------------------------------------------------
 
 // The expected genesis transaction root (Merkle root over the domain separated txids).
-pub const EXPECTED_GENESIS_TRANSACTION_ROOT: &str = "89a4c1a59604d7855f1c97a6412242d674cf53d6dea20ed0eb6a9086e09815e2";
+pub const EXPECTED_GENESIS_TRANSACTION_ROOT: &str =
+    "89a4c1a59604d7855f1c97a6412242d674cf53d6dea20ed0eb6a9086e09815e2";
 
 // The expected genesis receipt root (Merkle root over the genesis receipts).
-pub const EXPECTED_GENESIS_RECEIPT_ROOT: &str = "1a8d3622153e6a78dd1ecfb54d2d2038f419a6c8c7f201406fb3ac68b36800d8";
+pub const EXPECTED_GENESIS_RECEIPT_ROOT: &str =
+    "1a8d3622153e6a78dd1ecfb54d2d2038f419a6c8c7f201406fb3ac68b36800d8";
 
 // The expected genesis state root (commitment to the genesis state: the single
 // GENESIS account that holds the initial reward).
-pub const EXPECTED_GENESIS_STATE_ROOT: &str = "9b23e71999d11b93327b23ba0bc419187b54462197f1be9407c9f17db1132f36";
+pub const EXPECTED_GENESIS_STATE_ROOT: &str =
+    "9b23e71999d11b93327b23ba0bc419187b54462197f1be9407c9f17db1132f36";
 
 // ----------------------------------------------------------------------
 // Network-aware accessors
@@ -272,7 +276,11 @@ pub fn genesis_transactions(message: &str, secret: &str) -> Vec<Transaction> {
 /// the single `GENESIS` account (nonce 0) holding the initial reward.
 pub fn genesis_state_root_for_reward(initial_reward: u64) -> String {
     xepay_crypto::sha3_256_hex(
-        format!("{}|state|GENESIS|{}|0", GENESIS_COMMITMENT_TAG, initial_reward).as_bytes(),
+        format!(
+            "{}|state|GENESIS|{}|0",
+            GENESIS_COMMITMENT_TAG, initial_reward
+        )
+        .as_bytes(),
     )
 }
 

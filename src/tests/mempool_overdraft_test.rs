@@ -29,13 +29,15 @@ fn funded_pair(chain: &mut Blockchain, balance: u64, nonce: u64) -> (KeyPair, St
     let to_kp = KeyPair::generate().expect("keypair"); // receiver key
     let from = address::address_from_public_key(&kp.public_key).expect("address"); // sender address
     let to = address::address_from_public_key(&to_kp.public_key).expect("address"); // receiver address
-    // After `nonce` transactions the account expects key number `nonce` (key
-    // rotation); a brand new account (nonce 0) expects the address key.
+                                                                                    // After `nonce` transactions the account expects key number `nonce` (key
+                                                                                    // rotation); a brand new account (nonce 0) expects the address key.
     let auth_hash = if nonce == 0 {
         Vec::new()
     } else {
         let next_key = kp.key_at(nonce).expect("key"); // key that signs the next transaction
-        address::pubkey_hash20(&next_key.public_key).expect("hash").to_vec()
+        address::pubkey_hash20(&next_key.public_key)
+            .expect("hash")
+            .to_vec()
     };
     chain
         .state
@@ -70,14 +72,25 @@ fn second_transfer_that_overdraws_the_balance_is_rejected() {
         let (kp, from, to) = funded_pair(&mut chain, 99_000_000, 0);
 
         let first = signed_tx(&kp, &from, &to, 90_000_000, 1_000_000, 0);
-        assert!(chain.add_transaction_checked(first).is_ok(), "the first transfer is affordable");
+        assert!(
+            chain.add_transaction_checked(first).is_ok(),
+            "the first transfer is affordable"
+        );
 
         let second = signed_tx(&kp, &from, &to, 90_000_000, 1_000_000, 1);
         let err = chain
             .add_transaction_checked(second)
             .expect_err("the second transfer can never be mined");
-        assert!(err.contains("insufficient"), "the reason must name the balance: {}", err);
-        assert_eq!(chain.mempool.len(), 1, "only the affordable transfer stays queued");
+        assert!(
+            err.contains("insufficient"),
+            "the reason must name the balance: {}",
+            err
+        );
+        assert_eq!(
+            chain.mempool.len(),
+            1,
+            "only the affordable transfer stays queued"
+        );
     });
 }
 
@@ -91,10 +104,17 @@ fn several_small_transfers_that_fit_are_all_accepted() {
         // Five transfers of 1_000 ald plus 1_000_000 ald fee are far below the balance.
         for nonce in 0..5u64 {
             let tx = signed_tx(&kp, &from, &to, 1_000, 1_000_000, nonce);
-            assert!(chain.add_transaction_checked(tx).is_ok(), "nonce {} must be accepted", nonce);
+            assert!(
+                chain.add_transaction_checked(tx).is_ok(),
+                "nonce {} must be accepted",
+                nonce
+            );
         }
         assert_eq!(chain.mempool.len(), 5);
-        assert!(validation::validate_mempool(&chain).is_empty(), "a consistent mempool is valid");
+        assert!(
+            validation::validate_mempool(&chain).is_empty(),
+            "a consistent mempool is valid"
+        );
     });
 }
 
@@ -108,11 +128,22 @@ fn one_sender_cannot_exceed_the_pending_limit() {
         // Fill the allowance of the sender.
         for nonce in 0..MAX_PENDING_TXS_PER_SENDER as u64 {
             let tx = signed_tx(&kp, &from, &to, 1_000, 1_000_000, nonce);
-            assert!(chain.add_transaction_checked(tx).is_ok(), "nonce {} must be accepted", nonce);
+            assert!(
+                chain.add_transaction_checked(tx).is_ok(),
+                "nonce {} must be accepted",
+                nonce
+            );
         }
 
         // One more is refused although the balance would pay for it.
-        let extra = signed_tx(&kp, &from, &to, 1_000, 1_000_000, MAX_PENDING_TXS_PER_SENDER as u64);
+        let extra = signed_tx(
+            &kp,
+            &from,
+            &to,
+            1_000,
+            1_000_000,
+            MAX_PENDING_TXS_PER_SENDER as u64,
+        );
         let err = chain
             .add_transaction_checked(extra)
             .expect_err("the pending limit must apply");
@@ -151,7 +182,11 @@ fn pruning_drops_entries_the_sender_can_no_longer_afford() {
             let tx = signed_tx(&kp, &from, &to, 90_000_000, 1_000_000, nonce);
             chain.mempool.push(tx);
         }
-        assert_eq!(validation::validate_mempool(&chain).len(), 2, "entries 1 and 2 are overdrawn");
+        assert_eq!(
+            validation::validate_mempool(&chain).len(),
+            2,
+            "entries 1 and 2 are overdrawn"
+        );
 
         chain.prune_mempool_after_block();
 
@@ -169,8 +204,12 @@ fn pruning_drops_entries_whose_nonce_was_already_used() {
         // The account nonce is already 1: nonce 0 was mined by an earlier block.
         let (kp, from, to) = funded_pair(&mut chain, 1_000_000_000, 1);
 
-        chain.mempool.push(signed_tx(&kp, &from, &to, 1_000, 1_000_000, 0)); // stale entry
-        chain.mempool.push(signed_tx(&kp, &from, &to, 1_000, 1_000_000, 1)); // still valid entry
+        chain
+            .mempool
+            .push(signed_tx(&kp, &from, &to, 1_000, 1_000_000, 0)); // stale entry
+        chain
+            .mempool
+            .push(signed_tx(&kp, &from, &to, 1_000, 1_000_000, 1)); // still valid entry
 
         chain.prune_mempool_after_block();
 

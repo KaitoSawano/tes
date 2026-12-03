@@ -50,7 +50,10 @@ fn account_encoding_is_order_independent() {
 
     let ea = rlp::encode(&a).to_vec();
     let eb = rlp::encode(&b).to_vec();
-    assert_eq!(ea, eb, "account encoding must not depend on insertion order");
+    assert_eq!(
+        ea, eb,
+        "account encoding must not depend on insertion order"
+    );
 }
 
 /// The root predicted for an open block batch must equal the root of the

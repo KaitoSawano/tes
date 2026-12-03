@@ -30,10 +30,16 @@ fn a_schedule_cannot_allow_more_uncles_than_the_reward_divisor() {
         max_uncles_per_block: spec::UNCLE_REWARD_DIVISOR as usize + 1,
         ..rules::BASE_RULES
     };
-    assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 10, rules: ok }]).is_ok());
-    assert!(
-        rules::validate_schedule_in(&[RuleEra { activation_height: 10, rules: too_many }]).is_err()
-    );
+    assert!(rules::validate_schedule_in(&[RuleEra {
+        activation_height: 10,
+        rules: ok
+    }])
+    .is_ok());
+    assert!(rules::validate_schedule_in(&[RuleEra {
+        activation_height: 10,
+        rules: too_many
+    }])
+    .is_err());
 }
 
 // ---- state reset crash marker ----

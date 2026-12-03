@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::block::Block;
-use crate::storage::block_index::{is_lock_error, BlockIndex, BlockIndexEntry, BlockStatus};
 use crate::consensus::spec;
+use crate::storage::block_index::{is_lock_error, BlockIndex, BlockIndexEntry, BlockStatus};
 
 /// Maximum size of a single block file before rolling over to a new one.
 /// Mirrors the 128 MiB used by reference node implementations.
@@ -183,7 +183,10 @@ impl BlockStore {
         for entry in entries {
             let entry = entry.map_err(|e| e.to_string())?;
             let name = entry.file_name().to_string_lossy().to_string();
-            if let Some(num_str) = name.strip_prefix("blk").and_then(|s| s.strip_suffix(".dat")) {
+            if let Some(num_str) = name
+                .strip_prefix("blk")
+                .and_then(|s| s.strip_suffix(".dat"))
+            {
                 if let Ok(n) = num_str.parse::<u32>() {
                     max = max.max(n);
                 }
@@ -204,8 +207,8 @@ impl BlockStore {
         };
 
         let path = self.block_file_path(entry.file_number);
-        let mut file = File::open(&path)
-            .map_err(|e| format!("failed to open {}: {}", path.display(), e))?;
+        let mut file =
+            File::open(&path).map_err(|e| format!("failed to open {}: {}", path.display(), e))?;
 
         let file_len = file.metadata().map_err(|e| e.to_string())?.len();
 

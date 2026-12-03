@@ -35,7 +35,10 @@ fn bech32_rejects_uppercase_and_bad_checksum() {
 fn bech32_bip173_vector() {
     let (hrp, data) = decode("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4").unwrap();
     assert_eq!(hrp, "bc");
-    assert_eq!(hex::encode(data), "751e76e8199196d454941c45d1b3a323f1433bd6");
+    assert_eq!(
+        hex::encode(data),
+        "751e76e8199196d454941c45d1b3a323f1433bd6"
+    );
 }
 
 #[test]

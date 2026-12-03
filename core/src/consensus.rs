@@ -77,7 +77,10 @@ pub fn validate_and_apply_tx_in(
     }
     // 8. Strict nonce.
     if core.nonce != sender.nonce {
-        return Err(ConsensusError::BadNonce { expected: sender.nonce, got: core.nonce });
+        return Err(ConsensusError::BadNonce {
+            expected: sender.nonce,
+            got: core.nonce,
+        });
     }
     // 9. The next key commitment must never brick the account.
     if ct_eq_32(&core.next_auth_hash, &ZERO_HASH)
@@ -100,7 +103,12 @@ pub fn validate_and_apply_tx_in(
         .ok_or(ConsensusError::ArithmeticOverflow)?;
     // 11. Signature (strict) over the domain-separated digest.
     let digest = core.signing_digest(witness.algo_id);
-    scheme::verify_signature(witness.algo_id, &witness.public_key, &digest, &witness.signature)?;
+    scheme::verify_signature(
+        witness.algo_id,
+        &witness.public_key,
+        &digest,
+        &witness.signature,
+    )?;
 
     // 12. Compute the new account versions BEFORE writing anything, so a
     //     failing credit cannot leave a half-applied transaction behind.
@@ -157,13 +165,20 @@ pub struct ChainTip {
 impl ChainTip {
     /// The "tip" before the genesis block.
     pub fn genesis_parent() -> Self {
-        ChainTip { next_height: 0, prev_hash: ZERO_HASH, prev_timestamp: 0 }
+        ChainTip {
+            next_height: 0,
+            prev_hash: ZERO_HASH,
+            prev_timestamp: 0,
+        }
     }
 
     /// The tip after `header` was accepted.
     pub fn after(header: &BlockHeader) -> Result<Self, BlockError> {
         Ok(ChainTip {
-            next_height: header.height.checked_add(1).ok_or(ConsensusError::ArithmeticOverflow)?,
+            next_height: header
+                .height
+                .checked_add(1)
+                .ok_or(ConsensusError::ArithmeticOverflow)?,
             prev_hash: header.hash(),
             prev_timestamp: header.timestamp,
         })
@@ -204,7 +219,10 @@ pub fn validate_and_apply_block(
         return Err(BlockError::BadVersion);
     }
     if header.height != ctx.tip.next_height {
-        return Err(BlockError::BadHeight { expected: ctx.tip.next_height, got: header.height });
+        return Err(BlockError::BadHeight {
+            expected: ctx.tip.next_height,
+            got: header.height,
+        });
     }
     if !ct_eq_32(&header.prev_block_hash, &ctx.tip.prev_hash) {
         return Err(BlockError::BadPrevHash);
@@ -247,13 +265,20 @@ pub fn validate_and_apply_block(
         for (index, tx) in block.transactions.iter().enumerate() {
             let fee = validate_and_apply_tx_in(&mut overlay, tx, ctx.params, header.height)
                 .map_err(|source| BlockError::InvalidTransaction { index, source })?;
-            total_fees = total_fees.checked_add(fee).ok_or(BlockError::RewardOverflow)?;
+            total_fees = total_fees
+                .checked_add(fee)
+                .ok_or(BlockError::RewardOverflow)?;
         }
         // --- miner payout: block reward + all fees ---
         let reward = ctx.params.block_reward(header.height);
-        let payout = reward.checked_add(total_fees).ok_or(BlockError::RewardOverflow)?;
+        let payout = reward
+            .checked_add(total_fees)
+            .ok_or(BlockError::RewardOverflow)?;
         let mut miner = overlay.get_or_new(&header.miner_address);
-        miner.balance = miner.balance.checked_add(payout).ok_or(BlockError::RewardOverflow)?;
+        miner.balance = miner
+            .balance
+            .checked_add(payout)
+            .ok_or(BlockError::RewardOverflow)?;
         overlay.put(miner);
         let summary = BlockSummary {
             block_hash: header.hash(),

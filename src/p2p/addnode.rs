@@ -80,7 +80,9 @@ pub fn normalize_node(input: &str, default_port: u16) -> Result<String, String> 
 /// `addnode add`: error when the node is already on the list.
 pub fn add(list: &AddedNodeList, node: &str, default_port: u16) -> Result<String, String> {
     let n = normalize_node(node, default_port)?;
-    let mut guard = list.lock().map_err(|_| "Error: node list is locked".to_string())?;
+    let mut guard = list
+        .lock()
+        .map_err(|_| "Error: node list is locked".to_string())?;
     if guard.iter().any(|x| x.eq_ignore_ascii_case(&n)) {
         return Err("Error: Node already added".to_string());
     }
@@ -91,13 +93,17 @@ pub fn add(list: &AddedNodeList, node: &str, default_port: u16) -> Result<String
 /// `addnode remove`: error when the node was never added.
 pub fn remove(list: &AddedNodeList, node: &str, default_port: u16) -> Result<String, String> {
     let n = normalize_node(node, default_port)?;
-    let mut guard = list.lock().map_err(|_| "Error: node list is locked".to_string())?;
+    let mut guard = list
+        .lock()
+        .map_err(|_| "Error: node list is locked".to_string())?;
     match guard.iter().position(|x| x.eq_ignore_ascii_case(&n)) {
         Some(i) => {
             guard.remove(i);
             Ok(n)
         }
-        None => Err("Error: Node could not be removed. It has not been added previously.".to_string()),
+        None => {
+            Err("Error: Node could not be removed. It has not been added previously.".to_string())
+        }
     }
 }
 
@@ -110,5 +116,7 @@ pub fn snapshot(list: &AddedNodeList) -> Vec<String> {
 /// RPC side, the network loop uses the asynchronous lookup).
 pub fn resolve_blocking(node: &str) -> Vec<SocketAddr> {
     use std::net::ToSocketAddrs;
-    node.to_socket_addrs().map(|i| i.collect()).unwrap_or_default()
+    node.to_socket_addrs()
+        .map(|i| i.collect())
+        .unwrap_or_default()
 }

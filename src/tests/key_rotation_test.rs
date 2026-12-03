@@ -58,12 +58,21 @@ fn wallet_tx(kp: &KeyPair, from: &str, to: &str, nonce: u64) -> Transaction {
 
 // A transfer signed by hand with key number `index` announcing key number `next_index`
 // (lets a test build transactions an honest wallet would never produce).
-fn forged_tx(kp: &KeyPair, from: &str, to: &str, nonce: u64, index: u64, next_index: u64) -> Transaction {
+fn forged_tx(
+    kp: &KeyPair,
+    from: &str,
+    to: &str,
+    nonce: u64,
+    index: u64,
+    next_index: u64,
+) -> Transaction {
     let mut tx = Transaction::new(from, to, 1_000, 1_000_000, nonce);
     let key = kp.key_at(index).expect("key");
     let next = kp.key_at(next_index).expect("next key");
     tx.public_key = key.public_key.clone();
-    tx.next_auth_hash = address::pubkey_hash20(&next.public_key).expect("hash").to_vec();
+    tx.next_auth_hash = address::pubkey_hash20(&next.public_key)
+        .expect("hash")
+        .to_vec();
     let msg = hex::decode(tx.signing_hash()).expect("digest");
     tx.signature = sign::sign(&key.secret_key, &msg).expect("sign");
     tx.txid = tx.compute_txid();
@@ -82,7 +91,10 @@ fn signed_transaction_is_small_and_announces_the_next_key() {
     assert_eq!(tx.next_auth_hash.len(), AUTH_HASH_SIZE);
     assert_eq!(tx.public_key, kp.key_at(0).unwrap().public_key); // nonce 0 uses key 0
     let key1 = kp.key_at(1).unwrap().public_key;
-    assert_eq!(tx.next_auth_hash, address::pubkey_hash20(&key1).unwrap().to_vec());
+    assert_eq!(
+        tx.next_auth_hash,
+        address::pubkey_hash20(&key1).unwrap().to_vec()
+    );
     assert_eq!(tx.txid, tx.compute_txid());
     assert!(tx.verify_signature());
     assert!(tx.is_valid()); // key 0 hashes to the sender address
@@ -115,7 +127,11 @@ fn pending_transactions_chain_through_the_rotating_keys() {
         // Nonces 0, 1, 2 are signed with keys 0, 1, 2 and are all accepted in a row.
         for nonce in 0..3u64 {
             let tx = wallet_tx(&kp, &from, &to, nonce);
-            assert!(chain.add_transaction_checked(tx).is_ok(), "nonce {} must be accepted", nonce);
+            assert!(
+                chain.add_transaction_checked(tx).is_ok(),
+                "nonce {} must be accepted",
+                nonce
+            );
         }
         assert_eq!(chain.mempool.len(), 3);
 
@@ -183,7 +199,12 @@ fn zero_or_unchanged_next_auth_hash_is_rejected() {
         let msg = hex::decode(zero.signing_hash()).unwrap();
         zero.signature = sign::sign(&kp.key_at(0).unwrap().secret_key, &msg).unwrap();
         zero.txid = zero.compute_txid();
-        assert_eq!(validation::validate_transaction(&chain, &zero).unwrap_err().code, "E016");
+        assert_eq!(
+            validation::validate_transaction(&chain, &zero)
+                .unwrap_err()
+                .code,
+            "E016"
+        );
 
         // Wrong length.
         let mut short = wallet_tx(&kp, &from, &to, 0);
@@ -191,11 +212,21 @@ fn zero_or_unchanged_next_auth_hash_is_rejected() {
         let msg = hex::decode(short.signing_hash()).unwrap();
         short.signature = sign::sign(&kp.key_at(0).unwrap().secret_key, &msg).unwrap();
         short.txid = short.compute_txid();
-        assert_eq!(validation::validate_transaction(&chain, &short).unwrap_err().code, "E016");
+        assert_eq!(
+            validation::validate_transaction(&chain, &short)
+                .unwrap_err()
+                .code,
+            "E016"
+        );
 
         // "Next key" equal to the key that signs now: no rotation at all.
         let same = forged_tx(&kp, &from, &to, 0, 0, 0);
-        assert_eq!(validation::validate_transaction(&chain, &same).unwrap_err().code, "E016");
+        assert_eq!(
+            validation::validate_transaction(&chain, &same)
+                .unwrap_err()
+                .code,
+            "E016"
+        );
 
         // The honest transaction is fine.
         assert!(validation::validate_transaction(&chain, &wallet_tx(&kp, &from, &to, 0)).is_ok());
@@ -211,7 +242,12 @@ fn a_foreign_key_cannot_spend_the_account() {
         // Valid signature, but the key does not hash to the sender's auth hash.
         let tx = forged_tx(&thief, &from, &to, 0, 0, 1);
         assert!(tx.verify_signature());
-        assert_eq!(validation::validate_transaction(&chain, &tx).unwrap_err().code, "E017");
+        assert_eq!(
+            validation::validate_transaction(&chain, &tx)
+                .unwrap_err()
+                .code,
+            "E017"
+        );
     });
 }
 
@@ -226,7 +262,10 @@ fn a_block_may_carry_a_chain_of_rotating_transactions_but_not_a_reused_key() {
         assert!(validation::validate_block_transactions(&mut chain, &txs, height).is_ok());
 
         // Same nonces, but the second transaction reuses key 0 instead of key 1.
-        let bad = vec![wallet_tx(&kp, &from, &to, 0), forged_tx(&kp, &from, &to, 1, 0, 2)];
+        let bad = vec![
+            wallet_tx(&kp, &from, &to, 0),
+            forged_tx(&kp, &from, &to, 1, 0, 2),
+        ];
         let err = validation::validate_block_transactions(&mut chain, &bad, height).unwrap_err();
         assert_eq!(err.code, "E017");
     });
@@ -265,14 +304,26 @@ fn state_stores_the_rotation_and_encodes_it_compatibly() {
         storage: BTreeMap::new(),
         auth_hash: Vec::new(),
     };
-    let rotated = Account { auth_hash: vec![5u8; AUTH_HASH_SIZE], ..plain.clone() };
+    let rotated = Account {
+        auth_hash: vec![5u8; AUTH_HASH_SIZE],
+        ..plain.clone()
+    };
     let plain_bytes = rlp::encode(&plain).to_vec();
     let rotated_bytes = rlp::encode(&rotated).to_vec();
     assert_eq!(rlp::Rlp::new(&plain_bytes).item_count().unwrap(), 5);
     assert_eq!(rlp::Rlp::new(&rotated_bytes).item_count().unwrap(), 6);
-    assert_eq!(rlp::decode::<Account>(&plain_bytes).unwrap().auth_hash, Vec::<u8>::new());
-    assert_eq!(rlp::decode::<Account>(&rotated_bytes).unwrap().auth_hash, vec![5u8; AUTH_HASH_SIZE]);
+    assert_eq!(
+        rlp::decode::<Account>(&plain_bytes).unwrap().auth_hash,
+        Vec::<u8>::new()
+    );
+    assert_eq!(
+        rlp::decode::<Account>(&rotated_bytes).unwrap().auth_hash,
+        vec![5u8; AUTH_HASH_SIZE]
+    );
     // A stored auth hash of the wrong size is refused.
-    let broken = Account { auth_hash: vec![5u8; 7], ..plain };
-    assert!(rlp::decode::<Account>(&rlp::encode(&broken).to_vec()).is_err());
+    let broken = Account {
+        auth_hash: vec![5u8; 7],
+        ..plain
+    };
+    assert!(rlp::decode::<Account>(&rlp::encode(&broken)).is_err());
 }

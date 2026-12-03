@@ -44,7 +44,10 @@ pub struct CommitTx {
 
 impl CommitTx {
     /// Compute the commitment of `tx` and `salt`.
-    pub fn compute_commitment(tx: &Transaction, salt: &[u8; SALT_LEN]) -> Result<Hash32, ConsensusError> {
+    pub fn compute_commitment(
+        tx: &Transaction,
+        salt: &[u8; SALT_LEN],
+    ) -> Result<Hash32, ConsensusError> {
         let tx_bytes = tx.to_bytes()?; // full encoding incl. witness
         let parts: [&[u8]; 2] = [&tx_bytes, salt]; // tx bytes first, then the salt
         Ok(xephash_concat(&parts))
@@ -52,7 +55,9 @@ impl CommitTx {
 
     /// Build the commit message for `tx` + `salt`.
     pub fn new(tx: &Transaction, salt: &[u8; SALT_LEN]) -> Result<Self, ConsensusError> {
-        Ok(CommitTx { commitment_hash: Self::compute_commitment(tx, salt)? })
+        Ok(CommitTx {
+            commitment_hash: Self::compute_commitment(tx, salt)?,
+        })
     }
 
     /// Wire encoding (the 32 hash bytes).
@@ -79,7 +84,10 @@ pub struct MempoolCommitPool {
 impl MempoolCommitPool {
     /// Empty pool.
     pub fn new() -> Self {
-        MempoolCommitPool { commits: BTreeMap::new(), ready: Vec::new() }
+        MempoolCommitPool {
+            commits: BTreeMap::new(),
+            ready: Vec::new(),
+        }
     }
 
     /// Number of pending commitments.
@@ -103,7 +111,11 @@ impl MempoolCommitPool {
     }
 
     /// Stage 1: register a commitment seen at `current_height`.
-    pub fn submit_commit(&mut self, commit: &CommitTx, current_height: u64) -> Result<(), ConsensusError> {
+    pub fn submit_commit(
+        &mut self,
+        commit: &CommitTx,
+        current_height: u64,
+    ) -> Result<(), ConsensusError> {
         if self.commits.contains_key(&commit.commitment_hash) {
             return Err(ConsensusError::CommitDuplicate);
         }
@@ -129,9 +141,14 @@ impl MempoolCommitPool {
         current_height: u64,
     ) -> Result<Hash32, ConsensusError> {
         let commitment = CommitTx::compute_commitment(&tx, salt)?;
-        let seen = *self.commits.get(&commitment).ok_or(ConsensusError::CommitNotFound)?;
+        let seen = *self
+            .commits
+            .get(&commitment)
+            .ok_or(ConsensusError::CommitNotFound)?;
         // Age in blocks; a negative age (height went backwards) counts as too early.
-        let age = current_height.checked_sub(seen).ok_or(ConsensusError::RevealTooEarly)?;
+        let age = current_height
+            .checked_sub(seen)
+            .ok_or(ConsensusError::RevealTooEarly)?;
         if age < MIN_COMMIT_DELAY {
             return Err(ConsensusError::RevealTooEarly);
         }

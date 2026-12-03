@@ -80,7 +80,10 @@ fn resolve_in_datadir(p: &str) -> PathBuf {
 /// `-conf=<file>` and `-pid=<file>` (a leading `--` works too). Returns true
 /// when `arg` was one of them. Call it before anything reads the data directory.
 pub fn apply_path_option(arg: &str) -> bool {
-    let arg = arg.strip_prefix("--").or_else(|| arg.strip_prefix('-')).unwrap_or("");
+    let arg = arg
+        .strip_prefix("--")
+        .or_else(|| arg.strip_prefix('-'))
+        .unwrap_or("");
     let (key, value) = match arg.split_once('=') {
         Some(kv) => kv,
         None => return false,

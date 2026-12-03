@@ -73,7 +73,10 @@ impl fmt::Display for ConsensusError {
             ConsensusError::InvalidPublicKey => write!(f, "invalid public key"),
             ConsensusError::InvalidSignature => write!(f, "invalid signature"),
             ConsensusError::AuthHashMismatch => {
-                write!(f, "public key does not match the account's active auth hash")
+                write!(
+                    f,
+                    "public key does not match the account's active auth hash"
+                )
             }
             ConsensusError::InvalidNextAuthHash => {
                 write!(f, "next auth hash is zero or equal to the active auth hash")
@@ -105,7 +108,10 @@ pub enum BlockError {
     /// A consensus-level error that is not tied to one transaction.
     Consensus(ConsensusError),
     /// Transaction number `index` of the block is invalid.
-    InvalidTransaction { index: usize, source: ConsensusError },
+    InvalidTransaction {
+        index: usize,
+        source: ConsensusError,
+    },
     /// Unknown header version.
     BadVersion,
     /// The height is not the next height of the chain.

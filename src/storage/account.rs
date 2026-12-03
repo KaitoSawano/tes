@@ -80,7 +80,7 @@ impl Decodable for Account {
             let item = storage_list.at(i)?;
             let key_vec: Vec<u8> = item.val_at(0)?;
             let value_vec: Vec<u8> = item.val_at(1)?;
-            
+
             // Prevent panic if data from disk is corrupted or length is wrong.
             if key_vec.len() != 32 || value_vec.len() != 32 {
                 return Err(DecoderError::Custom("invalid storage key/value length"));

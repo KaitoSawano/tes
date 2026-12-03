@@ -129,7 +129,10 @@ impl BlockHeader {
             if self.meets_pow(engine)? {
                 return Ok(tries); // current nonce is a valid proof
             }
-            self.nonce_pow = self.nonce_pow.checked_add(1).ok_or(BlockError::NonceExhausted)?;
+            self.nonce_pow = self
+                .nonce_pow
+                .checked_add(1)
+                .ok_or(BlockError::NonceExhausted)?;
             tries = tries.checked_add(1).ok_or(BlockError::NonceExhausted)?;
         }
         Err(BlockError::MiningFailed)
@@ -165,7 +168,10 @@ impl Block {
             .map_err(|_| ConsensusError::Malformed("transaction count too large"))?;
         // A count that cannot fit in the remaining bytes is corrupt; checking
         // it first also bounds the allocation below by the input size.
-        let max_possible = r.remaining().checked_div(Transaction::MIN_ENCODED_LEN).unwrap_or(0);
+        let max_possible = r
+            .remaining()
+            .checked_div(Transaction::MIN_ENCODED_LEN)
+            .unwrap_or(0);
         if count > max_possible {
             return Err(ConsensusError::Malformed("transaction count exceeds data"));
         }
@@ -174,7 +180,10 @@ impl Block {
             transactions.push(Transaction::read(&mut r)?);
         }
         r.finish()?;
-        Ok(Block { header, transactions })
+        Ok(Block {
+            header,
+            transactions,
+        })
     }
 }
 
@@ -186,5 +195,8 @@ pub fn compute_roots(transactions: &[Transaction]) -> Result<(Hash32, Hash32), C
         tx_leaves.push(tx.core.leaf_hash()); // hash of the TxCore
         witness_leaves.push(tx.witness.leaf_hash()?); // hash of the TxWitness
     }
-    Ok((compute_merkle_root(&tx_leaves), compute_merkle_root(&witness_leaves)))
+    Ok((
+        compute_merkle_root(&tx_leaves),
+        compute_merkle_root(&witness_leaves),
+    ))
 }

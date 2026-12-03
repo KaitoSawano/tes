@@ -37,7 +37,10 @@ fn base58_rejects_invalid_input() {
 fn base58_raw_known_vectors() {
     // Standard Base58 vectors (same alphabet as Bitcoin).
     assert_eq!(encode_raw(b"Hello World!"), "2NEpo7TZRRrLZSi2U");
-    assert_eq!(encode_raw(&[0x00, 0x00, 0x28, 0x7f, 0xb4, 0xcd]), "11233QC4");
+    assert_eq!(
+        encode_raw(&[0x00, 0x00, 0x28, 0x7f, 0xb4, 0xcd]),
+        "11233QC4"
+    );
     assert_eq!(encode_raw(b"abc"), "ZiCa");
     assert_eq!(encode_raw(b""), "");
     assert_eq!(encode_raw(&[0u8]), "1");
@@ -45,7 +48,10 @@ fn base58_raw_known_vectors() {
         decode_raw("2NEpo7TZRRrLZSi2U"),
         Some(b"Hello World!".to_vec())
     );
-    assert_eq!(decode_raw("11233QC4"), Some(vec![0, 0, 0x28, 0x7f, 0xb4, 0xcd]));
+    assert_eq!(
+        decode_raw("11233QC4"),
+        Some(vec![0, 0, 0x28, 0x7f, 0xb4, 0xcd])
+    );
 }
 
 #[test]

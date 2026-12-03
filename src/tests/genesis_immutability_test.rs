@@ -3,8 +3,8 @@
 
 use xepay::block::Block;
 use xepay::blockchain::checkpoint::{self, Checkpoint};
-use xepay::consensus::genesis::{self, GenesisParams};
 use xepay::consensus;
+use xepay::consensus::genesis::{self, GenesisParams};
 use xepay::consensus::rules::{self, RuleEra, RuleSet};
 use xepay::consensus::spec::{self, Network};
 use xepay::ed25519;
@@ -27,15 +27,33 @@ fn genesis_constants_reproduce_without_mining() {
         let mut b = Block::genesis_unmined_for(net);
         b.nonce = genesis::expected_genesis_nonce_for(net);
         let hash = b.calculate_hash();
-        assert_eq!(hash, genesis::expected_genesis_hash_for(net), "{:?}: genesis hash", net);
-        assert_eq!(b.merkle_root, genesis::expected_genesis_merkle_root_for(net));
+        assert_eq!(
+            hash,
+            genesis::expected_genesis_hash_for(net),
+            "{:?}: genesis hash",
+            net
+        );
+        assert_eq!(
+            b.merkle_root,
+            genesis::expected_genesis_merkle_root_for(net)
+        );
         assert_eq!(b.timestamp, genesis::expected_genesis_timestamp_for(net));
         assert_eq!(b.coinbase_txid, genesis::genesis_commitment_for(net));
-        assert!(pow::hash_meets_nbits(&hash, b.nbits), "{:?}: genesis proof of work", net);
+        assert!(
+            pow::hash_meets_nbits(&hash, b.nbits),
+            "{:?}: genesis proof of work",
+            net
+        );
         // The header roots are part of the genesis block and match the pinned values.
         assert_eq!(b.state_root, genesis::expected_genesis_state_root_for(net));
-        assert_eq!(b.transaction_root, genesis::expected_genesis_transaction_root_for(net));
-        assert_eq!(b.receipt_root, genesis::expected_genesis_receipt_root_for(net));
+        assert_eq!(
+            b.transaction_root,
+            genesis::expected_genesis_transaction_root_for(net)
+        );
+        assert_eq!(
+            b.receipt_root,
+            genesis::expected_genesis_receipt_root_for(net)
+        );
         assert_eq!(b.index, 0);
         assert_eq!(b.nversion, genesis::GENESIS_BLOCK_VERSION);
         assert_eq!(b.previous_hash, genesis::GENESIS_PREVIOUS_HASH);
@@ -64,15 +82,26 @@ fn every_genesis_parameter_changes_the_genesis_hash() {
         add("max supply (coins)", &|p| p.max_supply_xepc += 1);
         add("max supply (units)", &|p| p.max_supply += 1);
         add("initial reward (units)", &|p| p.initial_reward += 1);
-        add("reduction numerator", &|p| p.reward_reduction_numerator += 1);
-        add("reduction denominator", &|p| p.reward_reduction_denominator += 1);
+        add("reduction numerator", &|p| {
+            p.reward_reduction_numerator += 1
+        });
+        add("reduction denominator", &|p| {
+            p.reward_reduction_denominator += 1
+        });
         add("uncle reward divisor", &|p| p.uncle_reward_divisor += 1);
         add("public key size", &|p| p.public_key_size += 1);
         add("secret key size", &|p| p.secret_key_size += 1);
         add("signature size", &|p| p.signature_size += 1);
-        add("transaction public key format", &|p| p.tx_pubkey_format.push('x'));
-        add("txid probe (public key encoding in the txid)", &|p| p.tx_txid_probe.push('x'));
-        add("signing probe (public key encoding in the signing hash)", &|p| p.tx_signing_probe.push('x'));
+        add("transaction public key format", &|p| {
+            p.tx_pubkey_format.push('x')
+        });
+        add("txid probe (public key encoding in the txid)", &|p| {
+            p.tx_txid_probe.push('x')
+        });
+        add(
+            "signing probe (public key encoding in the signing hash)",
+            &|p| p.tx_signing_probe.push('x'),
+        );
         add("proof-of-work limit", &|p| p.pow_limit.push('x'));
         add("bech32 prefix", &|p| p.bech32_hrp.push('x'));
         add("message", &|p| p.message.push('x'));
@@ -82,8 +111,20 @@ fn every_genesis_parameter_changes_the_genesis_hash() {
         add("nbits", &|p| p.nbits ^= 1);
 
         for (name, p) in variants {
-            assert_ne!(p.commitment(), base_commitment, "{:?}: {} must change the commitment", net, name);
-            assert_ne!(genesis_hash_of(&p, nonce), base_hash, "{:?}: {} must change the genesis hash", net, name);
+            assert_ne!(
+                p.commitment(),
+                base_commitment,
+                "{:?}: {} must change the commitment",
+                net,
+                name
+            );
+            assert_ne!(
+                genesis_hash_of(&p, nonce),
+                base_hash,
+                "{:?}: {} must change the genesis hash",
+                net,
+                name
+            );
         }
     }
 }
@@ -134,27 +175,49 @@ fn genesis_code_never_reads_a_rule_parameter() {
     // The genesis module may not touch `rules::`.
     let genesis_src = include_str!("../consensus/genesis.rs");
     for line in code_lines(genesis_src) {
-        assert!(!line.contains("rules::"), "genesis.rs reads a rule parameter: {}", line);
+        assert!(
+            !line.contains("rules::"),
+            "genesis.rs reads a rule parameter: {}",
+            line
+        );
     }
     // Neither may the genesis builders of block.rs (between the markers).
     let block_src = include_str!("../block.rs");
-    let begin = block_src.find("// GENESIS-BEGIN").expect("GENESIS-BEGIN marker");
-    let end = block_src.find("// GENESIS-END").expect("GENESIS-END marker");
+    let begin = block_src
+        .find("// GENESIS-BEGIN")
+        .expect("GENESIS-BEGIN marker");
+    let end = block_src
+        .find("// GENESIS-END")
+        .expect("GENESIS-END marker");
     assert!(begin < end);
     for line in code_lines(&block_src[begin..end]) {
-        assert!(!line.contains("rules::"), "genesis builder reads a rule parameter: {}", line);
+        assert!(
+            !line.contains("rules::"),
+            "genesis builder reads a rule parameter: {}",
+            line
+        );
         assert!(!line.contains("BLOCK_VERSION") || line.contains("GENESIS_BLOCK_VERSION"));
     }
     // Neither the genesis module nor the genesis header may name a rule parameter.
-    for line in code_lines(genesis_src).into_iter().chain(code_lines(&block_src[begin..end])) {
+    for line in code_lines(genesis_src)
+        .into_iter()
+        .chain(code_lines(&block_src[begin..end]))
+    {
         let line = line.replace("GENESIS_BLOCK_VERSION", "");
         for name in RULE_PARAMETER_NAMES {
-            assert!(!line.contains(name), "genesis code names the rule parameter {}: {}", name, line);
+            assert!(
+                !line.contains(name),
+                "genesis code names the rule parameter {}: {}",
+                name,
+                line
+            );
         }
     }
     // The genesis commitment is defined in the genesis module only.
     let mod_src = include_str!("../consensus/mod.rs");
-    let marker = mod_src.find("pub fn genesis_coinbase_txid_for").expect("txid function");
+    let marker = mod_src
+        .find("pub fn genesis_coinbase_txid_for")
+        .expect("txid function");
     let body = &mod_src[marker..mod_src.len().min(marker + 200)];
     assert!(body.contains("genesis::genesis_commitment_for"));
 }
@@ -191,10 +254,19 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
     assert_eq!(rules::rules_in(&schedule, 999), rules::BASE_RULES);
     assert_eq!(rules::rules_in(&schedule, 1000).max_tx_per_block, 5000);
     assert_eq!(rules::rules_in(&schedule, u64::MAX).block_version, 2);
-    assert_eq!(rules::rules_in(&schedule, u64::MAX).subsidy_halving_interval, 1_000_000);
-    assert_eq!(rules::rules_in(&schedule, 999).subsidy_halving_interval, spec::SUBSIDY_HALVING_INTERVAL);
+    assert_eq!(
+        rules::rules_in(&schedule, u64::MAX).subsidy_halving_interval,
+        1_000_000
+    );
+    assert_eq!(
+        rules::rules_in(&schedule, 999).subsidy_halving_interval,
+        spec::SUBSIDY_HALVING_INTERVAL
+    );
     // Old blocks keep the old rules; the genesis block keeps its own version.
-    assert_eq!(rules::rules_in(&schedule, 1).coinbase_maturity, rules::COINBASE_MATURITY);
+    assert_eq!(
+        rules::rules_in(&schedule, 1).coinbase_maturity,
+        rules::COINBASE_MATURITY
+    );
     assert_eq!(rules::block_version_at(0), genesis::GENESIS_BLOCK_VERSION);
 
     // The genesis commitments did not move.
@@ -207,15 +279,28 @@ fn rule_changes_are_scheduled_and_leave_the_genesis_alone() {
 
 #[test]
 fn bad_rule_schedules_are_rejected() {
-    let era = |h: u64| RuleEra { activation_height: h, rules: rules::BASE_RULES };
+    let era = |h: u64| RuleEra {
+        activation_height: h,
+        rules: rules::BASE_RULES,
+    };
     assert!(rules::validate_schedule_in(&[]).is_ok());
-    assert!(rules::validate_schedule_in(&[era(0)]).is_err(), "height 0 is the genesis block");
+    assert!(
+        rules::validate_schedule_in(&[era(0)]).is_err(),
+        "height 0 is the genesis block"
+    );
     assert!(rules::validate_schedule_in(&[era(10), era(10)]).is_err());
     assert!(rules::validate_schedule_in(&[era(10), era(5)]).is_err());
     let mut zero = rules::BASE_RULES;
     zero.max_tx_per_block = 0;
-    assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 5, rules: zero }]).is_err());
-    assert!(rules::validate_schedule().is_ok(), "the shipped schedules must be valid");
+    assert!(rules::validate_schedule_in(&[RuleEra {
+        activation_height: 5,
+        rules: zero
+    }])
+    .is_err());
+    assert!(
+        rules::validate_schedule().is_ok(),
+        "the shipped schedules must be valid"
+    );
 }
 
 #[test]
@@ -237,7 +322,10 @@ fn a_different_genesis_isolates_the_node() {
     a.hash = a.calculate_hash();
     let mut b = Block::genesis_from_params(&b_params);
     b.hash = b.calculate_hash();
-    assert_ne!(a.hash, b.hash, "a modified genesis parameter must give another genesis hash");
+    assert_ne!(
+        a.hash, b.hash,
+        "a modified genesis parameter must give another genesis hash"
+    );
 
     // A block built on the real genesis is rejected by the modified node ...
     let block1 = Block::new_for(
@@ -252,7 +340,10 @@ fn a_different_genesis_isolates_the_node() {
     )
     .expect("block 1");
     assert!(validation::rule_block_previous_hash(&a, &block1).is_ok());
-    assert!(validation::rule_block_previous_hash(&b, &block1).is_err(), "other genesis => other chain");
+    assert!(
+        validation::rule_block_previous_hash(&b, &block1).is_err(),
+        "other genesis => other chain"
+    );
 
     // ... and the modified chain does not pass the genesis check either (no panic).
     assert!(checkpoint::verify_chain_in(&[], &a.hash, &[b.clone()]).is_err());
@@ -270,8 +361,14 @@ fn fake_block(index: u64, hash: &str) -> Block {
 #[test]
 fn checkpoints_never_panic_on_missing_or_wrong_hashes() {
     const LIST: &[Checkpoint] = &[
-        Checkpoint { height: 2, hash: "bb" },
-        Checkpoint { height: 1_000_000, hash: "cc" },
+        Checkpoint {
+            height: 2,
+            hash: "bb",
+        },
+        Checkpoint {
+            height: 1_000_000,
+            hash: "cc",
+        },
     ];
     // Unknown heights, odd inputs and empty strings are plain answers.
     assert!(checkpoint::verify_in(&[], 5, "anything"));
@@ -301,7 +398,10 @@ fn a_block_that_violates_a_checkpoint_is_rejected_not_fatal() {
     let b = fake_block(5, "deadbeef");
     assert!(validation::rule_block_checkpoint(&b).is_ok());
     // ... and the table logic itself answers with a bool for any hash.
-    const LIST: &[Checkpoint] = &[Checkpoint { height: 5, hash: "abcd" }];
+    const LIST: &[Checkpoint] = &[Checkpoint {
+        height: 5,
+        hash: "abcd",
+    }];
     assert!(!checkpoint::verify_in(LIST, 5, "deadbeef"));
 }
 
@@ -330,7 +430,10 @@ const RULE_PARAMETER_NAMES: [&str; 17] = [
 fn function_source<'a>(src: &'a str, signature: &str) -> &'a str {
     let start = src.find(signature).expect("function signature");
     let rest = &src[start + signature.len()..];
-    let end = rest.find("\npub fn ").map(|e| e + signature.len()).unwrap_or(src.len() - start);
+    let end = rest
+        .find("\npub fn ")
+        .map(|e| e + signature.len())
+        .unwrap_or(src.len() - start);
     &src[start..start + end]
 }
 
@@ -368,7 +471,11 @@ fn rule_parameters_do_not_change_the_genesis_or_the_consensus_fingerprint() {
         let rules_with = consensus::rules_fingerprint_in(net, &schedule);
 
         // The rules fingerprint reacts to the schedule ...
-        assert_ne!(rules_without, rules_with, "{:?}: the rules fingerprint must see the schedule", net);
+        assert_ne!(
+            rules_without, rules_with,
+            "{:?}: the rules fingerprint must see the schedule",
+            net
+        );
         // ... and the genesis side does not move at all.
         assert_eq!(genesis_before, genesis::genesis_commitment_for(net));
         assert_eq!(consensus_before, consensus::consensus_fingerprint_for(net));
@@ -410,8 +517,15 @@ fn every_rule_parameter_changes_only_the_rules_fingerprint() {
                 8 => changed.miner_confirmation_window += 1,
                 _ => changed.subsidy_halving_interval += 1,
             }
-            let schedule = [RuleEra { activation_height: 10, rules: changed }];
-            assert!(rules::validate_schedule_in(&schedule).is_ok(), "{}: schedule must be valid", name);
+            let schedule = [RuleEra {
+                activation_height: 10,
+                rules: changed,
+            }];
+            assert!(
+                rules::validate_schedule_in(&schedule).is_ok(),
+                "{}: schedule must be valid",
+                name
+            );
             assert_ne!(
                 consensus::rules_fingerprint_in(net, &schedule),
                 rules_before,
@@ -419,7 +533,12 @@ fn every_rule_parameter_changes_only_the_rules_fingerprint() {
                 net,
                 name
             );
-            assert_eq!(consensus::consensus_fingerprint_for(net), consensus_before, "{}: must not touch genesis", name);
+            assert_eq!(
+                consensus::consensus_fingerprint_for(net),
+                consensus_before,
+                "{}: must not touch genesis",
+                name
+            );
         }
     }
 }
@@ -427,7 +546,10 @@ fn every_rule_parameter_changes_only_the_rules_fingerprint() {
 #[test]
 fn reward_era_length_is_a_rule_not_genesis() {
     // Base values apply from block 1 on and are only reachable through the rule set.
-    assert_eq!(rules::subsidy_halving_interval_at(0), spec::SUBSIDY_HALVING_INTERVAL);
+    assert_eq!(
+        rules::subsidy_halving_interval_at(0),
+        spec::SUBSIDY_HALVING_INTERVAL
+    );
     let src = include_str!("../consensus/genesis.rs");
     for line in code_lines(src) {
         assert!(!line.contains("SUBSIDY_HALVING_INTERVAL"), "{}", line);
@@ -435,17 +557,29 @@ fn reward_era_length_is_a_rule_not_genesis() {
     // A zero era length would divide by zero in the reward formula: such a schedule is refused.
     let mut zero_interval = rules::BASE_RULES;
     zero_interval.subsidy_halving_interval = 0;
-    assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 5, rules: zero_interval }]).is_err());
+    assert!(rules::validate_schedule_in(&[RuleEra {
+        activation_height: 5,
+        rules: zero_interval
+    }])
+    .is_err());
 }
 
 #[test]
 fn consensus_fingerprint_source_names_no_rule_parameter() {
     let src = include_str!("../consensus/mod.rs");
-    let body = function_source(src, "pub fn consensus_fingerprint_for(network: Network) -> String {");
+    let body = function_source(
+        src,
+        "pub fn consensus_fingerprint_for(network: Network) -> String {",
+    );
     for line in code_lines(body) {
         let line = line.replace("GENESIS_BLOCK_VERSION", "");
         for name in RULE_PARAMETER_NAMES {
-            assert!(!line.contains(name), "consensus fingerprint names the rule parameter {}: {}", name, line);
+            assert!(
+                !line.contains(name),
+                "consensus fingerprint names the rule parameter {}: {}",
+                name,
+                line
+            );
         }
     }
 }
@@ -476,15 +610,30 @@ fn fatal_header_fields_change_the_genesis_hash() {
 
         let mut tx_root = base.clone();
         tx_root.transaction_root.push('0');
-        assert_ne!(tx_root.calculate_hash(), base_hash, "{:?}: transaction root", net);
+        assert_ne!(
+            tx_root.calculate_hash(),
+            base_hash,
+            "{:?}: transaction root",
+            net
+        );
 
         let mut receipt = base.clone();
         receipt.receipt_root.push('0');
-        assert_ne!(receipt.calculate_hash(), base_hash, "{:?}: receipt root", net);
+        assert_ne!(
+            receipt.calculate_hash(),
+            base_hash,
+            "{:?}: receipt root",
+            net
+        );
 
         let mut timestamp = base.clone();
         timestamp.timestamp += 1;
-        assert_ne!(timestamp.calculate_hash(), base_hash, "{:?}: timestamp", net);
+        assert_ne!(
+            timestamp.calculate_hash(),
+            base_hash,
+            "{:?}: timestamp",
+            net
+        );
 
         let mut nbits = base.clone();
         nbits.nbits ^= 1;
@@ -499,11 +648,22 @@ fn genesis_roots_are_derived_from_the_genesis_transactions() {
         let roots = params.roots();
         let txs = genesis::genesis_transactions(&params.message, &params.secret);
         assert_eq!(roots.merkle_root, Block::compute_merkle_root(&txs));
-        assert_eq!(roots.transaction_root, Block::compute_transaction_root(&txs));
+        assert_eq!(
+            roots.transaction_root,
+            Block::compute_transaction_root(&txs)
+        );
         assert_eq!(roots.receipt_root, Block::compute_receipt_root(&txs));
-        assert_eq!(roots.state_root, genesis::genesis_state_root_for_reward(params.initial_reward));
+        assert_eq!(
+            roots.state_root,
+            genesis::genesis_state_root_for_reward(params.initial_reward)
+        );
         // The four roots are different values, so none can stand in for another.
-        let all = [&roots.merkle_root, &roots.transaction_root, &roots.receipt_root, &roots.state_root];
+        let all = [
+            &roots.merkle_root,
+            &roots.transaction_root,
+            &roots.receipt_root,
+            &roots.state_root,
+        ];
         for i in 0..all.len() {
             for j in (i + 1)..all.len() {
                 assert_ne!(all[i], all[j]);
@@ -536,7 +696,10 @@ fn signature_parameters_are_part_of_the_genesis_and_the_fingerprint() {
     }
     // The fingerprint function itself reads every signature parameter.
     let src = include_str!("../consensus/mod.rs");
-    let body = function_source(src, "pub fn consensus_fingerprint_for(network: Network) -> String {");
+    let body = function_source(
+        src,
+        "pub fn consensus_fingerprint_for(network: Network) -> String {",
+    );
     for token in [
         "SIGNATURE_ALGO",
         "PUBLIC_KEY_SIZE",
@@ -552,10 +715,17 @@ fn signature_parameters_are_part_of_the_genesis_and_the_fingerprint() {
         "roots.state_root",
         "roots.merkle_root",
     ] {
-        assert!(body.contains(token), "consensus_fingerprint_for does not read {}", token);
+        assert!(
+            body.contains(token),
+            "consensus_fingerprint_for does not read {}",
+            token
+        );
     }
     // The fingerprint is a SHA3-256 hex digest, differs per network and is stable.
-    let fps: Vec<String> = NETWORKS.iter().map(|n| consensus::consensus_fingerprint_for(*n)).collect();
+    let fps: Vec<String> = NETWORKS
+        .iter()
+        .map(|n| consensus::consensus_fingerprint_for(*n))
+        .collect();
     for fp in &fps {
         assert_eq!(fp.len(), 64);
         assert!(fp.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')));
@@ -576,8 +746,16 @@ fn the_transaction_public_key_enters_the_txid_and_the_signing_hash() {
 
     let mut other = tx.clone();
     other.public_key[0] ^= 1;
-    assert_ne!(other.compute_txid(), txid, "the public key must change the txid");
-    assert_ne!(other.signing_hash_for(Network::Main), signing, "the public key must change the signing hash");
+    assert_ne!(
+        other.compute_txid(),
+        txid,
+        "the public key must change the txid"
+    );
+    assert_ne!(
+        other.signing_hash_for(Network::Main),
+        signing,
+        "the public key must change the signing hash"
+    );
 
     // The signing hash is bound to the chain (replay protection).
     assert_ne!(tx.signing_hash_for(Network::Test), signing);
@@ -602,7 +780,11 @@ fn genesis_validation_checks_the_header_roots() {
         let mut b = Block::genesis_unmined_for(net);
         b.nonce = genesis::expected_genesis_nonce_for(net);
         b.hash = b.calculate_hash();
-        assert!(validation::rule_genesis_fingerprint_for(&b, net).is_ok(), "{:?}", net);
+        assert!(
+            validation::rule_genesis_fingerprint_for(&b, net).is_ok(),
+            "{:?}",
+            net
+        );
         // The genesis roots are never judged by the activation based format rule.
         assert!(validation::rule_block_state_root_format(&b).is_ok());
 
@@ -631,8 +813,17 @@ fn later_blocks_carry_the_roots_only_from_the_activation_height() {
 
     // Before the activation: no roots (they are not hashed, so they would be malleable).
     if activation > 1 {
-        let legacy = Block::new_for(activation - 1, genesis_block.hash.clone(), 0, 0, genesis_block.nbits,
-            Vec::new(), miner.clone(), genesis_block.chainwork).expect("legacy block");
+        let legacy = Block::new_for(
+            activation - 1,
+            genesis_block.hash.clone(),
+            0,
+            0,
+            genesis_block.nbits,
+            Vec::new(),
+            miner.clone(),
+            genesis_block.chainwork,
+        )
+        .expect("legacy block");
         assert!(legacy.transaction_root.is_empty() && legacy.receipt_root.is_empty());
         assert!(validation::rule_block_state_root_format(&legacy).is_ok());
         let mut stuffed = legacy.clone();
@@ -642,8 +833,17 @@ fn later_blocks_carry_the_roots_only_from_the_activation_height() {
 
     // From the activation: roots present, hashed and checked against the transactions.
     let tx = Transaction::new("a", "b", 1, 1, 0);
-    let active = Block::new_for(activation, genesis_block.hash.clone(), 0, 0, genesis_block.nbits,
-        vec![tx], miner, genesis_block.chainwork).expect("active block");
+    let active = Block::new_for(
+        activation,
+        genesis_block.hash.clone(),
+        0,
+        0,
+        genesis_block.nbits,
+        vec![tx],
+        miner,
+        genesis_block.chainwork,
+    )
+    .expect("active block");
     assert_eq!(active.transaction_root.len(), 64);
     assert_eq!(active.receipt_root.len(), 64);
     assert!(validation::rule_block_roots(&active).is_ok());
@@ -651,13 +851,29 @@ fn later_blocks_carry_the_roots_only_from_the_activation_height() {
 
     let mut bad_tx_root = active.clone();
     bad_tx_root.transaction_root = "0".repeat(64);
-    assert_eq!(validation::rule_block_roots(&bad_tx_root).unwrap_err().code, "E065");
-    assert_ne!(bad_tx_root.calculate_hash(), hash, "the transaction root is part of the hash");
+    assert_eq!(
+        validation::rule_block_roots(&bad_tx_root).unwrap_err().code,
+        "E065"
+    );
+    assert_ne!(
+        bad_tx_root.calculate_hash(),
+        hash,
+        "the transaction root is part of the hash"
+    );
 
     let mut bad_receipt_root = active.clone();
     bad_receipt_root.receipt_root = "0".repeat(64);
-    assert_eq!(validation::rule_block_roots(&bad_receipt_root).unwrap_err().code, "E066");
-    assert_ne!(bad_receipt_root.calculate_hash(), hash, "the receipt root is part of the hash");
+    assert_eq!(
+        validation::rule_block_roots(&bad_receipt_root)
+            .unwrap_err()
+            .code,
+        "E066"
+    );
+    assert_ne!(
+        bad_receipt_root.calculate_hash(),
+        hash,
+        "the receipt root is part of the hash"
+    );
 }
 
 // ----------------------------------------------------------------------
@@ -674,30 +890,54 @@ fn a_changed_genesis_leaves_old_checkpoints_pointing_nowhere_without_a_panic() {
         let mut g = Block::genesis_from_params(params);
         g.nonce = 1;
         g.hash = g.calculate_hash();
-        let one = Block::new_for(1, g.hash.clone(), 0, 0, g.nbits, Vec::new(),
-            "xreg1q4t3vtam8l8lz8hzr9fwakycgrm2c2z89yg7n0n".to_string(), g.chainwork).expect("block 1");
+        let one = Block::new_for(
+            1,
+            g.hash.clone(),
+            0,
+            0,
+            g.nbits,
+            Vec::new(),
+            "xreg1q4t3vtam8l8lz8hzr9fwakycgrm2c2z89yg7n0n".to_string(),
+            g.chainwork,
+        )
+        .expect("block 1");
         vec![g, one]
     };
     let chain_a = build(&a_params);
     let chain_b = build(&b_params);
     assert_ne!(chain_a[0].hash, chain_b[0].hash);
-    assert_ne!(chain_a[1].hash, chain_b[1].hash, "block 1 depends on the genesis hash");
+    assert_ne!(
+        chain_a[1].hash, chain_b[1].hash,
+        "block 1 depends on the genesis hash"
+    );
 
     // A checkpoint table made for chain A (its block 1 hash, kept alive for this test).
     let hash_of_a1: &'static str = Box::leak(chain_a[1].hash.clone().into_boxed_str());
-    let table: &[Checkpoint] = Box::leak(vec![Checkpoint { height: 1, hash: hash_of_a1 }].into_boxed_slice());
+    let table: &[Checkpoint] = Box::leak(
+        vec![Checkpoint {
+            height: 1,
+            hash: hash_of_a1,
+        }]
+        .into_boxed_slice(),
+    );
 
     // 1. verify() answers false for the foreign hash and true for the right one (no crash).
     assert!(checkpoint::verify_in(table, 1, &chain_a[1].hash));
     assert!(!checkpoint::verify_in(table, 1, &chain_b[1].hash));
-    assert!(checkpoint::verify_in(table, 0, &chain_b[0].hash), "heights without a checkpoint always pass");
+    assert!(
+        checkpoint::verify_in(table, 0, &chain_b[0].hash),
+        "heights without a checkpoint always pass"
+    );
 
     // 2. rule_block_checkpoint rejects the block with an error, it does not panic.
     assert!(validation::rule_block_checkpoint_in(table, &chain_a[1]).is_ok());
     let err = validation::rule_block_checkpoint_in(table, &chain_b[1]).unwrap_err();
     assert_eq!(err.code, "E038");
     assert!(validation::rule_block_checkpoint_in(table, &chain_b[0]).is_ok());
-    assert!(validation::rule_block_checkpoint(&chain_b[1]).is_ok(), "the shipped tables are empty");
+    assert!(
+        validation::rule_block_checkpoint(&chain_b[1]).is_ok(),
+        "the shipped tables are empty"
+    );
 
     // 3. A stored chain with the wrong genesis or a wrong checkpoint block is an Err, not a panic.
     assert!(checkpoint::verify_chain_in(table, &chain_a[0].hash, &chain_a).is_ok());
@@ -713,7 +953,10 @@ fn a_changed_genesis_leaves_old_checkpoints_pointing_nowhere_without_a_panic() {
         }
     }
     assert_eq!(checkpoint::locked_height_in(table, 0), 0);
-    assert!(!checkpoint::reorg_allowed_in(table, 0, 5), "a checkpointed block cannot be replaced");
+    assert!(
+        !checkpoint::reorg_allowed_in(table, 0, 5),
+        "a checkpointed block cannot be replaced"
+    );
     assert!(checkpoint::reorg_allowed_in(table, 1, 5));
     assert!(checkpoint::reorg_allowed_in(&[], 0, u64::MAX));
     let _ = checkpoint::locked_height(u64::MAX);
@@ -724,28 +967,68 @@ fn a_changed_genesis_leaves_old_checkpoints_pointing_nowhere_without_a_panic() {
 // not move, the rules fingerprint does.
 #[test]
 fn retarget_interval_is_not_part_of_the_genesis() {
-    let changed = RuleSet { retarget_interval: 1_200, ..rules::BASE_RULES };
-    let a = [RuleEra { activation_height: 10, rules: rules::BASE_RULES }];
-    let b = [RuleEra { activation_height: 10, rules: changed }];
-    assert_ne!(rules::schedule_fingerprint_in(&a), rules::schedule_fingerprint_in(&b));
+    let changed = RuleSet {
+        retarget_interval: 1_200,
+        ..rules::BASE_RULES
+    };
+    let a = [RuleEra {
+        activation_height: 10,
+        rules: rules::BASE_RULES,
+    }];
+    let b = [RuleEra {
+        activation_height: 10,
+        rules: changed,
+    }];
+    assert_ne!(
+        rules::schedule_fingerprint_in(&a),
+        rules::schedule_fingerprint_in(&b)
+    );
 }
 
 // The block time is a rule parameter: scheduling another value leaves the
 // genesis commitment alone and changes the rules fingerprint.
 #[test]
 fn target_spacing_is_not_part_of_the_genesis() {
-    let before: Vec<String> = NETWORKS.iter().map(|n| genesis::genesis_commitment_for(*n)).collect();
-    let changed = RuleSet { target_spacing_secs: 10, ..rules::BASE_RULES };
-    let a = [RuleEra { activation_height: 10, rules: rules::BASE_RULES }];
-    let b = [RuleEra { activation_height: 10, rules: changed }];
+    let before: Vec<String> = NETWORKS
+        .iter()
+        .map(|n| genesis::genesis_commitment_for(*n))
+        .collect();
+    let changed = RuleSet {
+        target_spacing_secs: 10,
+        ..rules::BASE_RULES
+    };
+    let a = [RuleEra {
+        activation_height: 10,
+        rules: rules::BASE_RULES,
+    }];
+    let b = [RuleEra {
+        activation_height: 10,
+        rules: changed,
+    }];
     assert!(rules::validate_schedule_in(&b).is_ok());
-    assert_ne!(rules::schedule_fingerprint_in(&a), rules::schedule_fingerprint_in(&b));
-    assert_eq!(rules::target_spacing_in(&b, 9), spec::POW_TARGET_SPACING_SECS);
+    assert_ne!(
+        rules::schedule_fingerprint_in(&a),
+        rules::schedule_fingerprint_in(&b)
+    );
+    assert_eq!(
+        rules::target_spacing_in(&b, 9),
+        spec::POW_TARGET_SPACING_SECS
+    );
     assert_eq!(rules::target_spacing_in(&b, 10), 10);
-    let after: Vec<String> = NETWORKS.iter().map(|n| genesis::genesis_commitment_for(*n)).collect();
+    let after: Vec<String> = NETWORKS
+        .iter()
+        .map(|n| genesis::genesis_commitment_for(*n))
+        .collect();
     assert_eq!(before, after);
-    let zero = RuleSet { target_spacing_secs: 0, ..rules::BASE_RULES };
-    assert!(rules::validate_schedule_in(&[RuleEra { activation_height: 5, rules: zero }]).is_err());
+    let zero = RuleSet {
+        target_spacing_secs: 0,
+        ..rules::BASE_RULES
+    };
+    assert!(rules::validate_schedule_in(&[RuleEra {
+        activation_height: 5,
+        rules: zero
+    }])
+    .is_err());
 }
 
 // The genesis block is built from the pinned nonce (one hash), not mined at

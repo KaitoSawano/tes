@@ -103,12 +103,7 @@ impl Transaction {
     /// so that the value is returned to the sender, mirroring the OP_RETURN
     /// convention. The message is stored in the `note` field prefixed with
     /// `[MSG]` followed by a hex-encoded payload.
-    pub fn new_message(
-        sender: &str,
-        fee: u64,
-        nonce: u64,
-        message: &str,
-    ) -> Result<Self, String> {
+    pub fn new_message(sender: &str, fee: u64, nonce: u64, message: &str) -> Result<Self, String> {
         if message.is_empty() {
             return Err("message must not be empty".into());
         }

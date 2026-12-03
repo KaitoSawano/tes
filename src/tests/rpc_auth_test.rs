@@ -20,7 +20,10 @@ fn base64_matches_the_rfc_4648_vectors() {
 #[test]
 fn basic_header_is_the_standard_form() {
     // "Aladdin:open sesame" is the example of RFC 7617.
-    assert_eq!(basic_header("Aladdin", "open sesame"), "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
+    assert_eq!(
+        basic_header("Aladdin", "open sesame"),
+        "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="
+    );
 }
 
 #[test]

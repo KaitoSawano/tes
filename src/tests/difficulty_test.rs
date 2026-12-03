@@ -127,11 +127,17 @@ fn schedule_matches_the_activation_height() {
     }
     let act = rules::xephash_activation_height();
     let i = spec::RETARGET_INTERVAL_BLOCKS;
-    assert!(!rules::retarget_after(act), "no retarget at the activation block itself");
+    assert!(
+        !rules::retarget_after(act),
+        "no retarget at the activation block itself"
+    );
     assert!(rules::retarget_after(act + i));
     assert!(rules::retarget_after(act + 2 * i));
     assert!(!rules::retarget_after(act + i + 1));
-    assert!(rules::nbits_may_change_after(act - 1), "difficulty restarts at the activation");
+    assert!(
+        rules::nbits_may_change_after(act - 1),
+        "difficulty restarts at the activation"
+    );
     assert!(!rules::nbits_may_change_after(act + 1));
 }
 
@@ -194,8 +200,14 @@ fn chain_retargets_after_ten_hours_of_fast_blocks() {
 #[test]
 fn checkpoints_verify_and_lock_history() {
     const LIST: &[Checkpoint] = &[
-        Checkpoint { height: 100, hash: "aa" },
-        Checkpoint { height: 500, hash: "bb" },
+        Checkpoint {
+            height: 100,
+            hash: "aa",
+        },
+        Checkpoint {
+            height: 500,
+            hash: "bb",
+        },
     ];
     // Hash must match at a checkpoint height, anything goes elsewhere.
     assert!(checkpoint::verify_in(LIST, 100, "aa"));
@@ -223,14 +235,40 @@ fn shipped_checkpoint_tables_are_well_formed() {
     let bad_hex: &'static str = Box::leak("g".repeat(64).into_boxed_str());
     let short: &'static str = "abc";
     let upper: &'static str = Box::leak("A".repeat(64).into_boxed_str());
-    assert!(checkpoint::validate_table(&[Checkpoint { height: 10, hash: leak }]).is_ok());
-    assert!(checkpoint::validate_table(&[Checkpoint { height: 0, hash: leak }]).is_err());
-    assert!(checkpoint::validate_table(&[Checkpoint { height: 10, hash: bad_hex }]).is_err());
-    assert!(checkpoint::validate_table(&[Checkpoint { height: 10, hash: short }]).is_err());
-    assert!(checkpoint::validate_table(&[Checkpoint { height: 10, hash: upper }]).is_err());
+    assert!(checkpoint::validate_table(&[Checkpoint {
+        height: 10,
+        hash: leak
+    }])
+    .is_ok());
+    assert!(checkpoint::validate_table(&[Checkpoint {
+        height: 0,
+        hash: leak
+    }])
+    .is_err());
+    assert!(checkpoint::validate_table(&[Checkpoint {
+        height: 10,
+        hash: bad_hex
+    }])
+    .is_err());
+    assert!(checkpoint::validate_table(&[Checkpoint {
+        height: 10,
+        hash: short
+    }])
+    .is_err());
+    assert!(checkpoint::validate_table(&[Checkpoint {
+        height: 10,
+        hash: upper
+    }])
+    .is_err());
     assert!(checkpoint::validate_table(&[
-        Checkpoint { height: 20, hash: leak },
-        Checkpoint { height: 10, hash: leak },
+        Checkpoint {
+            height: 20,
+            hash: leak
+        },
+        Checkpoint {
+            height: 10,
+            hash: leak
+        },
     ])
     .is_err());
 }
@@ -252,13 +290,19 @@ fn retarget_interval_change_starts_a_new_segment() {
     let base = r::BASE_RULES.retarget_interval;
     let schedule = [RuleEra {
         activation_height: 10_000,
-        rules: r::RuleSet { retarget_interval: 1_000, ..r::BASE_RULES },
+        rules: r::RuleSet {
+            retarget_interval: 1_000,
+            ..r::BASE_RULES
+        },
     }];
     let xa = 0; // Xephash active from the start in this model.
-    // Before the activation the base interval applies.
+                // Before the activation the base interval applies.
     assert_eq!(r::retarget_segment_in(&schedule, xa, 9_999), (0, base));
     // From the activation the new interval applies and counts from that height.
-    assert_eq!(r::retarget_segment_in(&schedule, xa, 10_000), (10_000, 1_000));
+    assert_eq!(
+        r::retarget_segment_in(&schedule, xa, 10_000),
+        (10_000, 1_000)
+    );
     assert!(!r::retarget_after_in(&schedule, xa, 10_000)); // No retarget at the activation block.
     assert!(!r::retarget_after_in(&schedule, xa, 10_999));
     assert!(r::retarget_after_in(&schedule, xa, 11_000));
@@ -278,9 +322,9 @@ fn nbits_after_a_boundary_follow_the_branch_that_is_asked_about() {
     let act = rules::xephash_activation_height();
     let i = spec::RETARGET_INTERVAL_BLOCKS;
     let tip = act + i; // the retarget boundary
-    // Start from a value that has room to ease. The real start value is the
-    // PoW limit, which can never get easier (that case is covered by
-    // `retarget_never_exceeds_the_pow_limit`).
+                       // Start from a value that has room to ease. The real start value is the
+                       // PoW limit, which can never get easier (that case is covered by
+                       // `retarget_never_exceeds_the_pow_limit`).
     let start = START;
 
     // Branch A: blocks twice as fast as intended; branch B: twice as slow.
@@ -288,8 +332,14 @@ fn nbits_after_a_boundary_follow_the_branch_that_is_asked_about() {
     let slow = |h: u64| -> Option<u128> { Some(h as u128 * 30_000) };
     let a = Blockchain::nbits_after_view(tip, start, &fast);
     let b = Blockchain::nbits_after_view(tip, start, &slow);
-    assert!((target_ratio(start, a) - 0.5).abs() < 0.01, "fast branch must get harder");
-    assert!((target_ratio(start, b) - 2.0).abs() < 0.01, "slow branch must get easier");
+    assert!(
+        (target_ratio(start, a) - 0.5).abs() < 0.01,
+        "fast branch must get harder"
+    );
+    assert!(
+        (target_ratio(start, b) - 2.0).abs() < 0.01,
+        "slow branch must get easier"
+    );
     assert_ne!(a, b);
 
     // Off the boundary the difficulty simply carries over.

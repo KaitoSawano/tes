@@ -371,7 +371,10 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
             || r.target_spacing_secs == 0
             || r.max_future_block_time_secs == 0
         {
-            return Err(format!("rule era at {} has an unusable value", era.activation_height));
+            return Err(format!(
+                "rule era at {} has an unusable value",
+                era.activation_height
+            ));
         }
         previous = Some(era.activation_height);
     }
@@ -517,8 +520,16 @@ pub fn retarget_after(height: u64) -> bool {
 /// or at the activation of a schedule entry, whichever of these is the latest
 /// one at or below `height`; its interval is the `retarget_interval` of the
 /// rules in force there. Adjustments fall on `start + k * interval` (k >= 1).
-pub fn retarget_segment_in(schedule: &[RuleEra], xephash_activation: u64, height: u64) -> (u64, u64) {
-    let mut start: u64 = if height >= xephash_activation { xephash_activation } else { 0 };
+pub fn retarget_segment_in(
+    schedule: &[RuleEra],
+    xephash_activation: u64,
+    height: u64,
+) -> (u64, u64) {
+    let mut start: u64 = if height >= xephash_activation {
+        xephash_activation
+    } else {
+        0
+    };
     let mut interval = BASE_RULES.retarget_interval;
     for era in schedule {
         if era.activation_height > height {

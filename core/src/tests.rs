@@ -61,7 +61,8 @@ fn acct(state: &State, w: &Wallet) -> AccountState {
 
 /// A valid payment from the first key of a funded wallet.
 fn sample_tx(w: &Wallet, state: &State, params: &ConsensusParams) -> Transaction {
-    w.create_transaction(&acct(state, w), other_addr(9), 500, 1, params.chain_id).unwrap()
+    w.create_transaction(&acct(state, w), other_addr(9), 500, 1, params.chain_id)
+        .unwrap()
 }
 
 /// Small chain driver for block tests.
@@ -106,7 +107,10 @@ impl TestChain {
         if mine {
             header.mine(&self.engine, 10_000).unwrap();
         }
-        Block { header, transactions: txs }
+        Block {
+            header,
+            transactions: txs,
+        }
     }
 
     /// Validate + apply a block; moves the tip only on success.
@@ -182,10 +186,16 @@ fn merkle_root_rules() {
     let single = compute_merkle_root(&[a]);
     assert_ne!(single, a); // the leaf is domain-separated, not used raw
     assert_ne!(compute_merkle_root(&[a, b]), compute_merkle_root(&[b, a])); // order matters
-    // An odd node is promoted, not duplicated: [a,b,c] != [a,b,c,c].
-    assert_ne!(compute_merkle_root(&[a, b, c]), compute_merkle_root(&[a, b, c, c]));
+                                                                            // An odd node is promoted, not duplicated: [a,b,c] != [a,b,c,c].
+    assert_ne!(
+        compute_merkle_root(&[a, b, c]),
+        compute_merkle_root(&[a, b, c, c])
+    );
     // Deterministic.
-    assert_eq!(compute_merkle_root(&[a, b, c]), compute_merkle_root(&[a, b, c]));
+    assert_eq!(
+        compute_merkle_root(&[a, b, c]),
+        compute_merkle_root(&[a, b, c])
+    );
 }
 
 // ------------------------------------------------- KDF, addresses, wallet
@@ -198,7 +208,7 @@ fn kdf_is_deterministic_and_domain_separated() {
     assert_ne!(s0, scheme::kdf_seed(&master, ALGO_ED25519, 1)); // other index
     assert_ne!(s0, scheme::kdf_seed(&master, ALGO_FALCON_512, 0)); // other algorithm
     assert_ne!(s0, scheme::kdf_seed(&[8u8; 32], ALGO_ED25519, 0)); // other master seed
-    // It must equal the documented formula.
+                                                                   // It must equal the documented formula.
     let mut input = Vec::new();
     input.extend_from_slice(b"XEPAY_KDF_V1");
     input.extend_from_slice(&master);
@@ -215,7 +225,10 @@ fn wallet_address_is_derived_from_key_zero() {
     assert_eq!(*w.address(), address_from_pubkey(ALGO_ED25519, &pk0));
     assert_eq!(w.address().first().copied(), Some(0x01));
     assert_eq!(address_hash_part(w.address()), xephash(&pk0));
-    assert_ne!(w.derive_pubkey_at(0).unwrap(), w.derive_pubkey_at(1).unwrap());
+    assert_ne!(
+        w.derive_pubkey_at(0).unwrap(),
+        w.derive_pubkey_at(1).unwrap()
+    );
     assert_eq!(wallet(1).address(), w.address()); // same seed => same wallet
     assert_ne!(wallet(2).address(), w.address());
     assert!(format!("{:?}", w).contains("redacted")); // the seed is never printed
@@ -231,7 +244,9 @@ fn wallet_refuses_unsafe_requests() {
     // An account of another address is rejected.
     let bob_acct = AccountState::new(*bob.address());
     assert_eq!(
-        alice.create_transaction(&bob_acct, other_addr(9), 1, 1, params.chain_id).unwrap_err(),
+        alice
+            .create_transaction(&bob_acct, other_addr(9), 1, 1, params.chain_id)
+            .unwrap_err(),
         WalletError::AccountMismatch
     );
     // A future algorithm that is not implemented yet fails cleanly (no panic).
@@ -274,8 +289,15 @@ fn wallet_sync_key_index_recovers_the_chain_position() {
             .unwrap_err(),
         WalletError::KeyIndexDrift
     );
-    assert_eq!(restored.sync_key_index(&on_chain.active_auth_hash, 10).unwrap(), 3);
-    assert!(restored.create_transaction(&on_chain, other_addr(9), 1, 1, params.chain_id).is_ok());
+    assert_eq!(
+        restored
+            .sync_key_index(&on_chain.active_auth_hash, 10)
+            .unwrap(),
+        3
+    );
+    assert!(restored
+        .create_transaction(&on_chain, other_addr(9), 1, 1, params.chain_id)
+        .is_ok());
 
     // The scan window is respected, and unknown hashes are reported.
     let mut small_window = wallet(3);
@@ -307,12 +329,19 @@ fn transaction_round_trip_corruption_and_trailing_bytes() {
 
     // Every truncation fails with an error instead of a panic.
     for cut in 0..bytes.len() {
-        assert!(Transaction::from_bytes(&bytes[..cut]).is_err(), "cut at {}", cut);
+        assert!(
+            Transaction::from_bytes(&bytes[..cut]).is_err(),
+            "cut at {}",
+            cut
+        );
     }
     // Trailing garbage is rejected.
     let mut extra = bytes.clone();
     extra.push(0x00);
-    assert_eq!(Transaction::from_bytes(&extra), Err(ConsensusError::TrailingBytes));
+    assert_eq!(
+        Transaction::from_bytes(&extra),
+        Err(ConsensusError::TrailingBytes)
+    );
     // A huge length prefix (public key length = 0xFFFF) is rejected.
     let mut huge = bytes.clone();
     huge[TxCore::ENCODED_LEN + 1] = 0xFF;
@@ -331,7 +360,10 @@ fn account_state_round_trip() {
     assert!(AccountState::from_bytes(&bytes[..bytes.len() - 1]).is_err());
     let mut extra = bytes;
     extra.push(1);
-    assert_eq!(AccountState::from_bytes(&extra), Err(ConsensusError::TrailingBytes));
+    assert_eq!(
+        AccountState::from_bytes(&extra),
+        Err(ConsensusError::TrailingBytes)
+    );
     // A new account's active key is key 0: the hash part of its address.
     let fresh = AccountState::new(other_addr(4));
     assert_eq!(fresh.active_auth_hash, address_hash_part(&other_addr(4)));
@@ -354,11 +386,18 @@ fn block_header_round_trip_corruption_and_trailing_bytes() {
     assert_eq!(bytes.len(), BlockHeader::ENCODED_LEN);
     assert_eq!(BlockHeader::from_bytes(&bytes).unwrap(), header);
     for cut in 0..bytes.len() {
-        assert!(BlockHeader::from_bytes(&bytes[..cut]).is_err(), "cut at {}", cut);
+        assert!(
+            BlockHeader::from_bytes(&bytes[..cut]).is_err(),
+            "cut at {}",
+            cut
+        );
     }
     let mut extra = bytes.clone();
     extra.push(0);
-    assert_eq!(BlockHeader::from_bytes(&extra), Err(ConsensusError::TrailingBytes));
+    assert_eq!(
+        BlockHeader::from_bytes(&extra),
+        Err(ConsensusError::TrailingBytes)
+    );
     // The seal hash ignores the nonce, the block hash does not.
     let mut other = header.clone();
     other.nonce_pow = 100;
@@ -381,7 +420,10 @@ fn block_round_trip_and_bad_transaction_count() {
     }
     let mut extra = bytes.clone();
     extra.push(7);
-    assert_eq!(Block::from_bytes(&extra), Err(ConsensusError::TrailingBytes));
+    assert_eq!(
+        Block::from_bytes(&extra),
+        Err(ConsensusError::TrailingBytes)
+    );
     // A transaction count far larger than the data is rejected before any allocation.
     let mut lying = bytes;
     let at = BlockHeader::ENCODED_LEN;
@@ -413,7 +455,9 @@ fn full_flow_mine_first_block_then_three_rotating_payments() {
     for round in 0..3u64 {
         let account = chain.state.get(&alice_addr).unwrap().clone();
         assert_eq!(account.nonce, round);
-        let tx = alice.create_transaction(&account, bob, 1_000, 5, chain_id).unwrap();
+        let tx = alice
+            .create_transaction(&account, bob, 1_000, 5, chain_id)
+            .unwrap();
         let block = chain.build(miner2, vec![tx], true);
         let summary = chain.apply(&block).unwrap();
         assert_eq!(summary.total_fees, 5);
@@ -422,13 +466,22 @@ fn full_flow_mine_first_block_then_three_rotating_payments() {
         assert_eq!(after.address, alice_addr); // the address never changes
         assert_eq!(after.nonce, round + 1);
         assert!(!seen.contains(&after.active_auth_hash), "key was reused");
-        assert_eq!(after.active_auth_hash, alice.auth_hash_at(round + 1).unwrap());
+        assert_eq!(
+            after.active_auth_hash,
+            alice.auth_hash_at(round + 1).unwrap()
+        );
         seen.push(after.active_auth_hash);
-        assert_eq!(alice.sync_key_index(&after.active_auth_hash, 10).unwrap(), round + 1);
+        assert_eq!(
+            alice.sync_key_index(&after.active_auth_hash, 10).unwrap(),
+            round + 1
+        );
     }
 
     // 3. Final balances: nothing created or lost except the rewards.
-    assert_eq!(chain.state.get(&alice_addr).unwrap().balance, reward - 3 * 1_005);
+    assert_eq!(
+        chain.state.get(&alice_addr).unwrap().balance,
+        reward - 3 * 1_005
+    );
     assert_eq!(chain.state.get(&bob).unwrap().balance, 3_000);
     assert_eq!(chain.state.get(&miner2).unwrap().balance, 3 * reward + 15);
     assert_eq!(chain.state.total_supply().unwrap(), 4 * reward);
@@ -446,7 +499,10 @@ fn miner_receives_reward_plus_all_fees() {
     let block = chain.build(miner, vec![tx], true);
     let summary = chain.apply(&block).unwrap();
     assert_eq!(summary.total_fees, 1);
-    assert_eq!(chain.state.get(&miner).unwrap().balance, chain.params.block_reward(0) + 1);
+    assert_eq!(
+        chain.state.get(&miner).unwrap().balance,
+        chain.params.block_reward(0) + 1
+    );
     assert_eq!(summary.tx_count, 1);
     assert_eq!(summary.block_hash, block.header.hash());
 }
@@ -500,7 +556,10 @@ fn nonce_must_match_exactly() {
     let tx = w.sign_tx_core(0, core).unwrap();
     assert_eq!(
         validate_and_apply_tx(&mut state, &tx, &params, 1),
-        Err(ConsensusError::BadNonce { expected: 0, got: 5 })
+        Err(ConsensusError::BadNonce {
+            expected: 0,
+            got: 5
+        })
     );
 }
 
@@ -531,7 +590,9 @@ fn old_key_cannot_be_used_after_rotation() {
     );
     // The legitimate next transaction (key 1) still works.
     w.sync_key_index(&account.active_auth_hash, 5).unwrap();
-    let good = w.create_transaction(&account, other_addr(9), 5, 1, params.chain_id).unwrap();
+    let good = w
+        .create_transaction(&account, other_addr(9), 5, 1, params.chain_id)
+        .unwrap();
     assert!(validate_and_apply_tx(&mut state, &good, &params, 2).is_ok());
 }
 
@@ -720,22 +781,46 @@ fn zero_amount_low_fee_unknown_sender_and_bad_addresses() {
         let tx = w.sign_tx_core(0, core).unwrap();
         validate_and_apply_tx(&mut state.clone(), &tx, &params, 1)
     };
-    assert_eq!(check(TxCore { amount: 0, ..base.clone() }), Err(ConsensusError::ZeroAmount));
-    assert_eq!(check(TxCore { fee: 0, ..base.clone() }), Err(ConsensusError::FeeTooLow));
+    assert_eq!(
+        check(TxCore {
+            amount: 0,
+            ..base.clone()
+        }),
+        Err(ConsensusError::ZeroAmount)
+    );
+    assert_eq!(
+        check(TxCore {
+            fee: 0,
+            ..base.clone()
+        }),
+        Err(ConsensusError::FeeTooLow)
+    );
     let mut bad_prefix = other_addr(9);
     bad_prefix[0] = 0x7F; // unknown algorithm byte
     assert_eq!(
-        check(TxCore { recipient_address: bad_prefix, ..base.clone() }),
+        check(TxCore {
+            recipient_address: bad_prefix,
+            ..base.clone()
+        }),
         Err(ConsensusError::InvalidAddress)
     );
     assert_eq!(
-        check(TxCore { sender_address: other_addr(3), ..base.clone() }),
+        check(TxCore {
+            sender_address: other_addr(3),
+            ..base.clone()
+        }),
         Err(ConsensusError::UnknownAccount)
     );
     // A payment to oneself is allowed and keeps the money (minus the fee).
     let mut state2 = state.clone();
     let self_tx = w
-        .sign_tx_core(0, TxCore { recipient_address: *w.address(), ..base.clone() })
+        .sign_tx_core(
+            0,
+            TxCore {
+                recipient_address: *w.address(),
+                ..base.clone()
+            },
+        )
         .unwrap();
     validate_and_apply_tx(&mut state2, &self_tx, &params, 1).unwrap();
     assert_eq!(acct(&state2, &w).balance, 1_000_000 - 1);
@@ -792,7 +877,13 @@ fn header_rules_are_enforced() {
     assert_eq!(chain.apply(&b), Err(BlockError::BadVersion));
     let mut b = good.clone();
     b.header.height = 1;
-    assert_eq!(chain.apply(&b), Err(BlockError::BadHeight { expected: 0, got: 1 }));
+    assert_eq!(
+        chain.apply(&b),
+        Err(BlockError::BadHeight {
+            expected: 0,
+            got: 1
+        })
+    );
     let mut b = good.clone();
     b.header.prev_block_hash[0] ^= 1;
     assert_eq!(chain.apply(&b), Err(BlockError::BadPrevHash));
@@ -814,7 +905,10 @@ fn header_rules_are_enforced() {
     chain.apply(&good).unwrap();
     let mut stale = chain.build(miner, vec![], true);
     stale.header.timestamp = chain.tip.prev_timestamp; // equal to the parent: too old
-    assert_eq!(chain.apply(&stale), Err(BlockError::TimestampNotAfterParent));
+    assert_eq!(
+        chain.apply(&stale),
+        Err(BlockError::TimestampNotAfterParent)
+    );
 }
 
 #[test]
@@ -872,7 +966,10 @@ fn a_block_with_one_bad_transaction_changes_nothing() {
     let block = chain.build(other_addr(5), vec![tx1, tx2], true);
     let before = chain.state.clone();
     match chain.apply(&block) {
-        Err(BlockError::InvalidTransaction { index: 1, source: ConsensusError::AuthHashMismatch }) => {}
+        Err(BlockError::InvalidTransaction {
+            index: 1,
+            source: ConsensusError::AuthHashMismatch,
+        }) => {}
         other => panic!("unexpected result: {:?}", other),
     }
     assert_eq!(chain.state, before); // tx1 was NOT applied either
@@ -921,7 +1018,10 @@ fn commit_reveal_two_stage_flow() {
 
     let mut pool = MempoolCommitPool::new();
     pool.submit_commit(&commit, 10).unwrap();
-    assert_eq!(pool.submit_commit(&commit, 10), Err(ConsensusError::CommitDuplicate));
+    assert_eq!(
+        pool.submit_commit(&commit, 10),
+        Err(ConsensusError::CommitDuplicate)
+    );
     assert_eq!(pool.pending_commits(), 1);
 
     // Stage 2 too early (same block, and one block short of the delay).
@@ -930,7 +1030,13 @@ fn commit_reveal_two_stage_flow() {
         Err(ConsensusError::RevealTooEarly)
     );
     assert_eq!(
-        pool.reveal(&state, &params, tx.clone(), &salt, 10 + MIN_COMMIT_DELAY - 1),
+        pool.reveal(
+            &state,
+            &params,
+            tx.clone(),
+            &salt,
+            10 + MIN_COMMIT_DELAY - 1
+        ),
         Err(ConsensusError::RevealTooEarly)
     );
     // A height that moved backwards is treated as too early, not as a panic.
@@ -940,7 +1046,13 @@ fn commit_reveal_two_stage_flow() {
     );
     // Wrong salt does not match any commitment.
     assert_eq!(
-        pool.reveal(&state, &params, tx.clone(), &[8u8; 32], 10 + MIN_COMMIT_DELAY),
+        pool.reveal(
+            &state,
+            &params,
+            tx.clone(),
+            &[8u8; 32],
+            10 + MIN_COMMIT_DELAY
+        ),
         Err(ConsensusError::CommitNotFound)
     );
     // A tampered transaction does not match either.
@@ -951,7 +1063,9 @@ fn commit_reveal_two_stage_flow() {
         Err(ConsensusError::CommitNotFound)
     );
     // Correct reveal after the delay.
-    let txid = pool.reveal(&state, &params, tx.clone(), &salt, 10 + MIN_COMMIT_DELAY).unwrap();
+    let txid = pool
+        .reveal(&state, &params, tx.clone(), &salt, 10 + MIN_COMMIT_DELAY)
+        .unwrap();
     assert_eq!(txid, tx.txid());
     assert_eq!(pool.ready_count(), 1);
     assert_eq!(pool.pending_commits(), 0);
@@ -966,7 +1080,13 @@ fn commit_reveal_two_stage_flow() {
     // Expiry: revealing after MAX_COMMIT_EXPIRY blocks fails and drops the commitment.
     pool.submit_commit(&commit, 100).unwrap();
     assert_eq!(
-        pool.reveal(&state, &params, tx.clone(), &salt, 100 + MAX_COMMIT_EXPIRY + 1),
+        pool.reveal(
+            &state,
+            &params,
+            tx.clone(),
+            &salt,
+            100 + MAX_COMMIT_EXPIRY + 1
+        ),
         Err(ConsensusError::CommitExpired)
     );
     assert_eq!(pool.pending_commits(), 0);
@@ -988,7 +1108,8 @@ fn reveal_of_an_invalid_transaction_is_not_accepted() {
         .unwrap();
     let salt = [3u8; 32];
     let mut pool = MempoolCommitPool::new();
-    pool.submit_commit(&CommitTx::new(&bad, &salt).unwrap(), 1).unwrap();
+    pool.submit_commit(&CommitTx::new(&bad, &salt).unwrap(), 1)
+        .unwrap();
     assert_eq!(
         pool.reveal(&state, &params, bad, &salt, 1 + MIN_COMMIT_DELAY),
         Err(ConsensusError::WrongChainId)

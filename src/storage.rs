@@ -8,24 +8,25 @@
 //! file as well; the submodules are in `src/storage/`.
 
 pub mod account;
-pub mod state;
-pub mod block_store;
 pub mod block_index;
-pub mod undo;
+pub mod block_store;
+pub mod state;
 pub mod trie;
+pub mod undo;
 
 pub use account::Account;
-pub use state::{StateDB, StateTip};
-pub use block_store::BlockStore;
 pub use block_index::{BlockIndex, BlockIndexEntry, BlockStatus};
+pub use block_store::BlockStore;
+pub use state::{StateDB, StateTip};
 pub use undo::{UndoData, UndoEntry};
 
 // P2P-only helper: write the block to disk without touching the state.
 // This keeps P2P from interfering with the mining process.
 pub fn save_block_only(block: &crate::block::Block) -> Result<(), String> {
-    let store = BlockStore::open_default()
-        .map_err(|e| format!("failed to open block store: {}", e))?;
-    store.write_block(block, BlockStatus::Active)
+    let store =
+        BlockStore::open_default().map_err(|e| format!("failed to open block store: {}", e))?;
+    store
+        .write_block(block, BlockStatus::Active)
         .map_err(|e| format!("failed to write block: {}", e))?;
     Ok(())
 }
@@ -35,9 +36,10 @@ pub fn save_block_only(block: &crate::block::Block) -> Result<(), String> {
 /// `ValidFork` status, so that it can be connected later if its branch
 /// gains more chainwork.
 pub fn save_side_chain_block(block: &crate::block::Block) -> Result<(), String> {
-    let store = BlockStore::open_default()
-        .map_err(|e| format!("failed to open block store: {}", e))?;
-    store.write_block(block, BlockStatus::ValidFork)
+    let store =
+        BlockStore::open_default().map_err(|e| format!("failed to open block store: {}", e))?;
+    store
+        .write_block(block, BlockStatus::ValidFork)
         .map_err(|e| format!("failed to write side chain block: {}", e))?;
     Ok(())
 }
@@ -69,9 +71,10 @@ pub fn load_uncle_candidates(tip_height: u64) -> Vec<crate::block::Block> {
 /// demote the old active tip to `ValidFork` and promote the new tip to
 /// `Active`.
 pub fn set_block_status(hash: &str, status: BlockStatus) -> Result<(), String> {
-    let store = BlockStore::open_default()
-        .map_err(|e| format!("failed to open block store: {}", e))?;
-    store.set_status(hash, status)
+    let store =
+        BlockStore::open_default().map_err(|e| format!("failed to open block store: {}", e))?;
+    store
+        .set_status(hash, status)
         .map_err(|e| format!("failed to update block status: {}", e))?;
     Ok(())
 }
@@ -143,16 +146,13 @@ pub fn load_chain() -> std::io::Result<Blockchain> {
         .all_blocks()
         .map_err(|e| Error::other(format!("failed to read blocks: {}", e)))?;
 
-    let expected_genesis_hash =
-        genesis::expected_genesis_hash_for(spec::current_network());
+    let expected_genesis_hash = genesis::expected_genesis_hash_for(spec::current_network());
 
     // If the block store does not start with genesis, try to find it
     // among the stored blocks and prepend it. This handles datadirs that
     // were created by older versions of the code, which never persisted
     // the genesis block to the append-only store.
-    if !blocks.is_empty()
-        && (blocks[0].index != 0 || blocks[0].hash != expected_genesis_hash)
-    {
+    if !blocks.is_empty() && (blocks[0].index != 0 || blocks[0].hash != expected_genesis_hash) {
         if let Some(pos) = blocks
             .iter()
             .position(|b| b.index == 0 && b.hash == expected_genesis_hash)
@@ -419,11 +419,7 @@ fn chain_continuity_problem(blocks: &[Block]) -> Option<String> {
             ));
         }
         if blocks[i].previous_hash != blocks[i - 1].hash {
-            return Some(format!(
-                "block {} does not link to block {}",
-                i,
-                i - 1
-            ));
+            return Some(format!("block {} does not link to block {}", i, i - 1));
         }
     }
     None
@@ -762,14 +758,13 @@ pub fn load_blocks() -> std::io::Result<Vec<Block>> {
         let mut blocks = Vec::new();
         while offset + 4 <= buffer.len() {
             let len_bytes = &buffer[offset..offset + 4];
-            let len = u32::from_le_bytes([
-                len_bytes[0],
-                len_bytes[1],
-                len_bytes[2],
-                len_bytes[3],
-            ]) as usize;
+            let len = u32::from_le_bytes([len_bytes[0], len_bytes[1], len_bytes[2], len_bytes[3]])
+                as usize;
             offset += 4;
-            if offset.checked_add(len).map_or(true, |end| end > buffer.len()) {
+            if offset
+                .checked_add(len)
+                .map_or(true, |end| end > buffer.len())
+            {
                 ok = false;
                 break;
             }

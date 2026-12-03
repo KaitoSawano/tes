@@ -45,11 +45,19 @@ pub struct RpcResponse {
 
 impl RpcResponse {
     pub fn ok(result: Value) -> Self {
-        RpcResponse { ok: true, result, error: String::new() }
+        RpcResponse {
+            ok: true,
+            result,
+            error: String::new(),
+        }
     }
 
     pub fn err(msg: &str) -> Self {
-        RpcResponse { ok: false, result: Value::Null, error: msg.to_string() }
+        RpcResponse {
+            ok: false,
+            result: Value::Null,
+            error: msg.to_string(),
+        }
     }
 }
 
@@ -100,7 +108,10 @@ pub fn call_at(cfg: &Config, method: &str, params: Vec<Value>) -> std::io::Resul
     let login = if cfg.rpc_password.is_empty() {
         read_cookie_for_client()
     } else {
-        Ok(crate::rpc_auth::basic_header(&cfg.rpc_user, &cfg.rpc_password))
+        Ok(crate::rpc_auth::basic_header(
+            &cfg.rpc_user,
+            &cfg.rpc_password,
+        ))
     };
     let auth = match login {
         Ok(c) => c,
@@ -112,12 +123,18 @@ pub fn call_at(cfg: &Config, method: &str, params: Vec<Value>) -> std::io::Resul
         }
     };
 
-    let req = RpcRequest { method: method.to_string(), params };
+    let req = RpcRequest {
+        method: method.to_string(),
+        params,
+    };
     let body = serde_json::to_string(&req).unwrap();
 
     let request = format!(
         "POST / HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Length: {}\r\n\r\n{}",
-        cfg.rpc_addr, auth, body.len(), body
+        cfg.rpc_addr,
+        auth,
+        body.len(),
+        body
     );
 
     stream.write_all(request.as_bytes())?;
@@ -245,7 +262,11 @@ fn select_source_address(
     for entry in &wallet.entries {
         let bal = chain.spendable_balance_at(&entry.address, current_height); // mature balance minus pending spend
         total_available = total_available.saturating_add(bal);
-        let marker = if entry.address == to { " (destination)" } else { "" };
+        let marker = if entry.address == to {
+            " (destination)"
+        } else {
+            ""
+        };
         details.push(format!("{} = {} ald{}", entry.address, bal, marker));
     }
     if details.is_empty() {
@@ -293,7 +314,8 @@ impl RpcServer {
         network_cmd_tx: mpsc::Sender<NetworkCommand>,
         network: Network,
     ) -> Self {
-        let is_local = cfg.rpc_addr.starts_with("127.0.0.1") || cfg.rpc_addr.starts_with("localhost");
+        let is_local =
+            cfg.rpc_addr.starts_with("127.0.0.1") || cfg.rpc_addr.starts_with("localhost");
         if !is_local {
             panic!(
                 "SECURITY ERROR: RPC is bound to {} but password and cookie authentication are only safe for local connections. Use an SSH tunnel or a reverse proxy with TLS for remote access.",
@@ -307,7 +329,10 @@ impl RpcServer {
         let basic_auth = if cfg.rpc_password.is_empty() {
             None
         } else {
-            Some(crate::rpc_auth::basic_header(&cfg.rpc_user, &cfg.rpc_password))
+            Some(crate::rpc_auth::basic_header(
+                &cfg.rpc_user,
+                &cfg.rpc_password,
+            ))
         };
 
         let cookie = match get_or_create_cookie() {
@@ -327,7 +352,10 @@ impl RpcServer {
             network_cmd_tx,
             added_nodes: addnode::new_list(),
         });
-        RpcServer { state, rpc_addr: cfg.rpc_addr.clone() }
+        RpcServer {
+            state,
+            rpc_addr: cfg.rpc_addr.clone(),
+        }
     }
 
     /// The list of added nodes; hand it to the network loop so `addnode` takes effect.
@@ -343,7 +371,10 @@ impl RpcServer {
         let listener = TcpListener::bind(&self.rpc_addr)?;
         let _ = listener.set_nonblocking(true);
         println!("[rpc] listening on {}", self.rpc_addr);
-        println!("[rpc] authentication: cookie file at {}", datadir::as_str(&datadir::cookie_path()));
+        println!(
+            "[rpc] authentication: cookie file at {}",
+            datadir::as_str(&datadir::cookie_path())
+        );
         if self.state.basic_auth.is_some() {
             println!("[rpc] authentication: rpcuser / rpcpassword are accepted too");
         }
@@ -404,7 +435,8 @@ impl RpcHandler {
         }
 
         // Both comparisons always run and take the same time for any input.
-        let cookie_ok = crate::rpc_auth::ct_eq(auth_header.as_bytes(), self.state.cookie.as_bytes());
+        let cookie_ok =
+            crate::rpc_auth::ct_eq(auth_header.as_bytes(), self.state.cookie.as_bytes());
         let login_ok = match &self.state.basic_auth {
             Some(b) => crate::rpc_auth::ct_eq(auth_header.as_bytes(), b.as_bytes()),
             None => false,
@@ -515,12 +547,17 @@ impl RpcHandler {
 
     fn m_getpeerinfo(&self) -> RpcResponse {
         let reg = self.state.peer_registry.lock().unwrap();
-        let peers: Vec<Value> = reg.iter().map(|p| json!({
-            "id": p.id,
-            "addr": p.addr,
-            "outbound": p.outbound,
-            "state": p.state,
-        })).collect();
+        let peers: Vec<Value> = reg
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id,
+                    "addr": p.addr,
+                    "outbound": p.outbound,
+                    "state": p.state,
+                })
+            })
+            .collect();
         RpcResponse::ok(json!(peers))
     }
 
@@ -546,7 +583,11 @@ impl RpcHandler {
                 Err(e) => RpcResponse::err(&e),
             },
             "onetry" => match addnode::normalize_node(node, port) {
-                Ok(n) => match self.state.network_cmd_tx.blocking_send(NetworkCommand::ConnectOnce(n)) {
+                Ok(n) => match self
+                    .state
+                    .network_cmd_tx
+                    .blocking_send(NetworkCommand::ConnectOnce(n))
+                {
                     Ok(()) => RpcResponse::ok(Value::Null),
                     Err(_) => RpcResponse::err("Error: the network loop is not running"),
                 },
@@ -579,7 +620,10 @@ impl RpcHandler {
                     .iter()
                     .map(|a| {
                         let text = a.to_string();
-                        let link = match peers.iter().find(|p| p.addr == text && p.state != "Disconnected") {
+                        let link = match peers
+                            .iter()
+                            .find(|p| p.addr == text && p.state != "Disconnected")
+                        {
                             Some(p) if p.outbound => "outbound",
                             Some(_) => "inbound",
                             None => "false",
@@ -627,9 +671,15 @@ impl RpcHandler {
                 };
                 let candidates: Vec<String> = match n.parse::<std::net::SocketAddr>() {
                     Ok(sa) => vec![sa.to_string()],
-                    Err(_) => addnode::resolve_blocking(&n).iter().map(|x| x.to_string()).collect(),
+                    Err(_) => addnode::resolve_blocking(&n)
+                        .iter()
+                        .map(|x| x.to_string())
+                        .collect(),
                 };
-                match peers.iter().find(|p| candidates.iter().any(|c| c.eq_ignore_ascii_case(&p.addr))) {
+                match peers
+                    .iter()
+                    .find(|p| candidates.iter().any(|c| c.eq_ignore_ascii_case(&p.addr)))
+                {
                     Some(p) => NetworkCommand::DisconnectAddress(p.addr.clone()),
                     None => return RpcResponse::err(not_found),
                 }
@@ -670,7 +720,10 @@ impl RpcHandler {
                     chain.nbits
                 );
                 println!("[node]   mempool    : {} transactions", chain.mempool.len());
-                println!("[node]   location   : {}", datadir::as_str(&datadir::datadir()));
+                println!(
+                    "[node]   location   : {}",
+                    datadir::as_str(&datadir::datadir())
+                );
                 println!("[node] Blockchain data saved successfully.");
             }
             Err(e) => {
@@ -762,10 +815,11 @@ impl RpcHandler {
                 era_interval
             };
             remaining_blocks += blocks_in_era;
-            era_reward = era_reward
-                .saturating_mul(consensus::reward_reduction_numerator())
+            era_reward = era_reward.saturating_mul(consensus::reward_reduction_numerator())
                 / consensus::reward_reduction_denominator();
-            if era_reward == 0 { break; }
+            if era_reward == 0 {
+                break;
+            }
             era += 1;
         }
 
@@ -874,7 +928,10 @@ impl RpcHandler {
             Some(v) => v,
             None => return RpcResponse::err("uncle reward overflow"),
         };
-        let reward = match subsidy.checked_sub(uncle_paid).and_then(|n| n.checked_add(total_fees)) {
+        let reward = match subsidy
+            .checked_sub(uncle_paid)
+            .and_then(|n| n.checked_add(total_fees))
+        {
             Some(v) => v,
             None => return RpcResponse::err("block reward overflow"),
         };
@@ -1484,7 +1541,11 @@ impl RpcHandler {
             total_amount = total_amount.saturating_add(tx.amount);
             total_fee = total_fee.saturating_add(tx.fee);
         }
-        let avg_fee = if count > 0 { total_fee / count as u64 } else { 0 };
+        let avg_fee = if count > 0 {
+            total_fee / count as u64
+        } else {
+            0
+        };
         RpcResponse::ok(json!({
             "size": count,
             "size_bytes": chain.mempool_size_bytes(),
@@ -1636,7 +1697,8 @@ impl RpcHandler {
 
             {
                 let mut chain = self.state.chain.blocking_write();
-                if chain.chain.last().map(|t| t.hash.as_str()) != Some(block.previous_hash.as_str()) {
+                if chain.chain.last().map(|t| t.hash.as_str()) != Some(block.previous_hash.as_str())
+                {
                     println!("[rpc] tip changed while mining; discarding block");
                     continue;
                 }
@@ -1732,9 +1794,7 @@ impl RpcHandler {
                         let s = format!("{:.8}", v);
                         match parse_amount(&s) {
                             Ok(v) => v,
-                            Err(e) => {
-                                return RpcResponse::err(&format!("invalid amount: {}", e))
-                            }
+                            Err(e) => return RpcResponse::err(&format!("invalid amount: {}", e)),
                         }
                     }
                     None => return RpcResponse::err("invalid amount"),
@@ -1839,7 +1899,8 @@ impl RpcHandler {
 
         let mut chain = self.state.chain.blocking_write();
         if let Err(reason) = chain.add_transaction_checked(tx.clone()) {
-            return RpcResponse::err(&format!("transaction rejected by mempool: {}", reason)); // say why it was refused
+            return RpcResponse::err(&format!("transaction rejected by mempool: {}", reason));
+            // say why it was refused
         }
 
         let now = now_millis();
@@ -1937,13 +1998,19 @@ impl RpcHandler {
             custom
         } else {
             let chain = self.state.chain.blocking_read();
-            let estimated_size = blockchain::TYPICAL_TX_SIZE_BYTES.saturating_add(message.len() as u64);
+            let estimated_size =
+                blockchain::TYPICAL_TX_SIZE_BYTES.saturating_add(message.len() as u64);
             chain.suggested_fee(estimated_size)
         };
 
         let entry = match wallet.get_entry(&from_address) {
             Some(e) => e.clone(),
-            None => return RpcResponse::err(&format!("source address {} not found in wallet", from_address)),
+            None => {
+                return RpcResponse::err(&format!(
+                    "source address {} not found in wallet",
+                    from_address
+                ))
+            }
         };
 
         let nonce = {
@@ -1971,7 +2038,8 @@ impl RpcHandler {
 
         let mut chain = self.state.chain.blocking_write();
         if let Err(reason) = chain.add_transaction_checked(tx.clone()) {
-            return RpcResponse::err(&format!("transaction rejected by mempool: {}", reason)); // say why it was refused
+            return RpcResponse::err(&format!("transaction rejected by mempool: {}", reason));
+            // say why it was refused
         }
 
         let now = now_millis();
@@ -2005,7 +2073,11 @@ impl RpcHandler {
     }
 
     fn m_getmessages(&self, req: &RpcRequest) -> RpcResponse {
-        let filter_addr = req.params.first().and_then(|v| v.as_str()).map(|s| s.to_string());
+        let filter_addr = req
+            .params
+            .first()
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
         let start_height = req.params.get(1).and_then(|v| v.as_u64()).unwrap_or(0);
         let end_height = req.params.get(2).and_then(|v| v.as_u64());
 
@@ -2013,14 +2085,22 @@ impl RpcHandler {
         let mut messages: Vec<Value> = Vec::new();
 
         for block in &chain.chain {
-            if block.index < start_height { continue; }
+            if block.index < start_height {
+                continue;
+            }
             if let Some(end) = end_height {
-                if block.index > end { continue; }
+                if block.index > end {
+                    continue;
+                }
             }
             for tx in &block.transactions {
-                if !tx.is_message_tx() { continue; }
+                if !tx.is_message_tx() {
+                    continue;
+                }
                 if let Some(addr) = &filter_addr {
-                    if &tx.from != addr { continue; }
+                    if &tx.from != addr {
+                        continue;
+                    }
                 }
                 let msg = match tx.extract_message() {
                     Some(m) => m,
@@ -2044,9 +2124,13 @@ impl RpcHandler {
         }
 
         for tx in &chain.mempool {
-            if !tx.is_message_tx() { continue; }
+            if !tx.is_message_tx() {
+                continue;
+            }
             if let Some(addr) = &filter_addr {
-                if &tx.from != addr { continue; }
+                if &tx.from != addr {
+                    continue;
+                }
             }
             let msg = match tx.extract_message() {
                 Some(m) => m,
@@ -2280,7 +2364,10 @@ impl RpcHandler {
         let mut h = interval;
         while h.saturating_add(depth) <= tip {
             if let Some(b) = chain.chain.get(h as usize) {
-                lines.push(format!("Checkpoint {{ height: {}, hash: \"{}\" }},", b.index, b.hash));
+                lines.push(format!(
+                    "Checkpoint {{ height: {}, hash: \"{}\" }},",
+                    b.index, b.hash
+                ));
             }
             h = match h.checked_add(interval) {
                 Some(v) => v,

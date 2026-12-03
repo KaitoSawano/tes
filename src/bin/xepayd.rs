@@ -46,8 +46,12 @@ fn main() {
                 println!("  -daemon               run the node in the background (output goes to debug.log)");
                 println!("  -printtoconsole       print the log to the console (the default in the foreground)");
                 println!("  -datadir=<dir>        data directory");
-                println!("  -conf=<file>          configuration file (relative to the data directory)");
-                println!("  -pid=<file>           PID file (default: xepayd.pid in the data directory)");
+                println!(
+                    "  -conf=<file>          configuration file (relative to the data directory)"
+                );
+                println!(
+                    "  -pid=<file>           PID file (default: xepayd.pid in the data directory)"
+                );
                 println!("  -rpcport=<port>       RPC port (default: 7554 mainnet, 12254 testnet)");
                 println!("  -rpcbind=<addr>       RPC address (host:port, or an IP that keeps the RPC port)");
                 println!("  -rpcuser=<user>, -rpcpassword=<password>   RPC login (the cookie file keeps working)");
@@ -66,10 +70,11 @@ fn main() {
                 return;
             }
             other if xepay::datadir::apply_path_option(other) => {}
-            other if xepay::config::apply_cli_option(other).unwrap_or_else(|e| {
-                eprintln!("error: {}", e);
-                std::process::exit(1);
-            }) => {}
+            other
+                if xepay::config::apply_cli_option(other).unwrap_or_else(|e| {
+                    eprintln!("error: {}", e);
+                    std::process::exit(1);
+                }) => {}
             other if other.starts_with('-') => {
                 eprintln!("error: unknown option: {}", other);
                 std::process::exit(1);
@@ -415,6 +420,10 @@ fn write_pid_file() {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Err(e) = std::fs::write(&path, format!("{}\n", std::process::id())) {
-        eprintln!("[node] warning: cannot write the PID file {}: {}", path.display(), e);
+        eprintln!(
+            "[node] warning: cannot write the PID file {}: {}",
+            path.display(),
+            e
+        );
     }
 }

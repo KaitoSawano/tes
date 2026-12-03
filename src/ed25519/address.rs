@@ -88,7 +88,9 @@ pub fn address_hash20(address: &str) -> Option<[u8; AUTH_HASH_SIZE]> {
         }
     }
     if let Some(payload) = base58::decode(address) {
-        if payload.len() == AUTH_HASH_SIZE + 1 && payload.first() == Some(&blockchain::legacy_prefix_byte()) {
+        if payload.len() == AUTH_HASH_SIZE + 1
+            && payload.first() == Some(&blockchain::legacy_prefix_byte())
+        {
             return payload
                 .get(1..)
                 .and_then(|h| <[u8; AUTH_HASH_SIZE]>::try_from(h).ok());

@@ -91,7 +91,6 @@ impl Config {
         cfg
     }
 
-
     /// Apply one `key=value` setting (a line of the configuration file or a
     /// command line option such as `-rpcport=7554`).
     pub fn apply_key(&mut self, key: &str, value: &str) {
@@ -238,7 +237,10 @@ pub fn apply_cli_option(arg: &str) -> Result<bool, String> {
         return Err(format!("option -{} needs a value", key));
     }
     if (key == "rpcport" || key == "port") && !matches!(value.parse::<u16>(), Ok(p) if p > 0) {
-        return Err(format!("option -{}: '{}' is not a valid port (1-65535)", key, value));
+        return Err(format!(
+            "option -{}: '{}' is not a valid port (1-65535)",
+            key, value
+        ));
     }
     cli_overrides().push((key.to_string(), value.to_string()));
     Ok(true)

@@ -24,8 +24,8 @@ use rusty_leveldb::{LdbIterator, Options, WriteBatch, DB as LevelDB};
 use super::account::Account;
 use super::trie::{Hash32, StateTrie};
 use super::undo::UndoData;
-use xepay_crypto::sha3_256;
 use crate::consensus::rules;
+use xepay_crypto::sha3_256;
 
 /// Move every immature reward whose maturity height has been reached into
 /// the spendable balance, and keep the rest in the map. This is the only
@@ -118,7 +118,11 @@ fn apply_tx_to_account(
 /// It is moved into the spendable balance lazily by `settle_maturity`
 /// when the account is next touched. Because the immature rewards are
 /// stored in a `BTreeMap`, the encoding is deterministic.
-fn credit_reward_to_account(acc: &mut Account, reward: u64, block_height: u64) -> Result<(), String> {
+fn credit_reward_to_account(
+    acc: &mut Account,
+    reward: u64,
+    block_height: u64,
+) -> Result<(), String> {
     let entry = acc.immature_rewards.entry(block_height).or_insert(0u64);
     *entry = entry
         .checked_add(reward)
@@ -201,8 +205,8 @@ impl StateDB {
                 if is_meta_key(&key) {
                     continue;
                 }
-                let account: Account = rlp::decode(&value)
-                    .map_err(|e| format!("corrupt account record: {}", e))?;
+                let account: Account =
+                    rlp::decode(&value).map_err(|e| format!("corrupt account record: {}", e))?;
                 let addr = String::from_utf8_lossy(&key).to_string();
                 trie.set(leaf_key(&addr), leaf_value(&account));
             }
@@ -308,9 +312,13 @@ impl StateDB {
             return Ok(());
         }
         let mut db = self.db.lock().unwrap();
-        db.put(&pk_key(address), pk).map_err(|e| format!("{:?}", e))?;
+        db.put(&pk_key(address), pk)
+            .map_err(|e| format!("{:?}", e))?;
         drop(db);
-        self.trie.lock().unwrap().set(pk_leaf_key(address), sha3_256(pk));
+        self.trie
+            .lock()
+            .unwrap()
+            .set(pk_leaf_key(address), sha3_256(pk));
         Ok(())
     }
 
@@ -366,7 +374,12 @@ impl StateDB {
 
     /// Atomically persist the open batch together with its undo data and
     /// the new tip marker (one synced WriteBatch).
-    pub fn commit_block(&mut self, height: u64, hash: &str, state_root: &str) -> Result<(), String> {
+    pub fn commit_block(
+        &mut self,
+        height: u64,
+        hash: &str,
+        state_root: &str,
+    ) -> Result<(), String> {
         let overlay = self
             .overlay
             .take()
@@ -400,7 +413,10 @@ impl StateDB {
             hash: hash.to_string(),
             state_root: state_root.to_string(),
         };
-        batch.put(META_TIP, &bincode::serialize(&tip).map_err(|e| e.to_string())?);
+        batch.put(
+            META_TIP,
+            &bincode::serialize(&tip).map_err(|e| e.to_string())?,
+        );
         db.write(batch, true).map_err(|e| format!("{:?}", e))?;
         drop(db);
 
@@ -418,11 +434,7 @@ impl StateDB {
     /// Atomically undo the block at `height` using the undo data stored
     /// with it. Returns Ok(false) when no undo data exists (the caller
     /// must then rebuild the state from the block history).
-    pub fn rollback_block(
-        &mut self,
-        height: u64,
-        new_tip: &StateTip,
-    ) -> Result<bool, String> {
+    pub fn rollback_block(&mut self, height: u64, new_tip: &StateTip) -> Result<bool, String> {
         if self.overlay.is_some() {
             return Err("cannot roll back while a block batch is open".to_string());
         }
@@ -443,7 +455,10 @@ impl StateDB {
             batch.delete(&pk_key(addr));
         }
         batch.delete(&undo_key(height));
-        batch.put(META_TIP, &bincode::serialize(new_tip).map_err(|e| e.to_string())?);
+        batch.put(
+            META_TIP,
+            &bincode::serialize(new_tip).map_err(|e| e.to_string())?,
+        );
         db.write(batch, true).map_err(|e| format!("{:?}", e))?;
         drop(db);
 
@@ -524,7 +539,8 @@ impl StateDB {
             state_root: String::new(),
         };
         let marker_bytes = bincode::serialize(&marker).map_err(|e| e.to_string())?;
-        db.put(META_TIP, &marker_bytes).map_err(|e| format!("{:?}", e))?;
+        db.put(META_TIP, &marker_bytes)
+            .map_err(|e| format!("{:?}", e))?;
         db.flush().map_err(|e| format!("{:?}", e))?;
         let keys = collect_keys(&mut db)?;
         for key in keys {
@@ -734,7 +750,11 @@ impl StateDB {
         block_height: u64,
     ) -> Result<(), String> {
         let mut acc = self.get_account(miner)?.unwrap_or_else(empty_account);
-        settle_maturity(&mut acc, block_height, rules::coinbase_maturity_at(block_height))?;
+        settle_maturity(
+            &mut acc,
+            block_height,
+            rules::coinbase_maturity_at(block_height),
+        )?;
         credit_reward_to_account(&mut acc, reward, block_height)?;
         self.update_account(miner, &acc)
     }

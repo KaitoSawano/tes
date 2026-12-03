@@ -43,7 +43,10 @@ fn cmd_vectors() -> i32 {
     let header: Item = sha3_256(b"xephash test header"); // fixed 32-byte header hash
     let nonce: u64 = 0x0123_4567_89ab_cdef; // fixed nonce
     println!("# Xephash v1 reference vectors (cache_items=64, dataset_items=256)");
-    println!("# header_hash = SHA3-256(\"xephash test header\") = {}", hex::encode(header));
+    println!(
+        "# header_hash = SHA3-256(\"xephash test header\") = {}",
+        hex::encode(header)
+    );
     println!("# nonce = 0x{:016x}", nonce);
     for epoch in 0..2u64 {
         let seed = match epoch_seed(epoch) {
@@ -74,7 +77,10 @@ fn cmd_vectors() -> i32 {
                 println!("epoch {}", epoch);
                 println!("  seed        {}", hex::encode(seed));
                 println!("  dataset_item(0)   {}", hex::encode(cache.dataset_item(0)));
-                println!("  dataset_item(255) {}", hex::encode(cache.dataset_item(255)));
+                println!(
+                    "  dataset_item(255) {}",
+                    hex::encode(cache.dataset_item(255))
+                );
                 println!("  mix_digest  {}", hex::encode(f.mix_digest));
                 println!("  result      {}", hex::encode(f.result));
                 println!("  light==full {}", f == l);
@@ -140,7 +146,11 @@ fn cmd_bench(args: &[String]) -> i32 {
         Some(p) => p,
         None => return usage(),
     };
-    let seconds: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(5).clamp(1, 600);
+    let seconds: u64 = args
+        .get(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5)
+        .clamp(1, 600);
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
@@ -180,7 +190,10 @@ fn cmd_bench(args: &[String]) -> i32 {
         }
         n_light += 1;
     }
-    println!("light verification  {:.1} hashes/s (one thread)", n_light as f64 / t.elapsed().as_secs_f64());
+    println!(
+        "light verification  {:.1} hashes/s (one thread)",
+        n_light as f64 / t.elapsed().as_secs_f64()
+    );
 
     // Full mode: what a miner does.
     let t = Instant::now();
@@ -201,7 +214,10 @@ fn cmd_bench(args: &[String]) -> i32 {
         }
         n_full += 1;
     }
-    println!("full mining         {:.1} hashes/s (one thread)", n_full as f64 / t.elapsed().as_secs_f64());
+    println!(
+        "full mining         {:.1} hashes/s (one thread)",
+        n_full as f64 / t.elapsed().as_secs_f64()
+    );
     0
 }
 

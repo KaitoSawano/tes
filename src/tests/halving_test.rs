@@ -27,8 +27,7 @@ fn reward_era_2() {
     let era1 = blockchain::initial_reward()
         .saturating_mul(blockchain::reward_reduction_numerator())
         / blockchain::reward_reduction_denominator();
-    let expected = era1
-        .saturating_mul(blockchain::reward_reduction_numerator())
+    let expected = era1.saturating_mul(blockchain::reward_reduction_numerator())
         / blockchain::reward_reduction_denominator();
     assert_eq!(r, expected);
 }
@@ -61,7 +60,10 @@ fn changing_the_era_length_keeps_past_reductions() {
     let base = rules::BASE_RULES.subsidy_halving_interval;
     let schedule = [RuleEra {
         activation_height: 3 * base + 7,
-        rules: rules::RuleSet { subsidy_halving_interval: base * 2, ..rules::BASE_RULES },
+        rules: rules::RuleSet {
+            subsidy_halving_interval: base * 2,
+            ..rules::BASE_RULES
+        },
     }];
     // Before the change: one reduction per base era.
     assert_eq!(rules::reward_reductions_in(&schedule, 0), 0);
@@ -70,8 +72,14 @@ fn changing_the_era_length_keeps_past_reductions() {
     // At the change nothing steps back: still 3 reductions.
     assert_eq!(rules::reward_reductions_in(&schedule, 3 * base + 7), 3);
     // The new era length counts from the activation height.
-    assert_eq!(rules::reward_reductions_in(&schedule, 3 * base + 7 + 2 * base - 1), 3);
-    assert_eq!(rules::reward_reductions_in(&schedule, 3 * base + 7 + 2 * base), 4);
+    assert_eq!(
+        rules::reward_reductions_in(&schedule, 3 * base + 7 + 2 * base - 1),
+        3
+    );
+    assert_eq!(
+        rules::reward_reductions_in(&schedule, 3 * base + 7 + 2 * base),
+        4
+    );
     // Without a schedule it is the plain division.
     assert_eq!(rules::reward_reductions_in(&[], 5 * base + 1), 5);
     // The count never decreases with the height.

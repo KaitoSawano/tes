@@ -89,9 +89,15 @@ fn block_store_roundtrip_and_truncation_is_detected() {
 
 #[test]
 fn lock_errors_are_recognised_but_corruption_is_not() {
-    assert!(is_lock_error("Status { code: LockError, err: \"lock held\" }"));
-    assert!(is_lock_error("Resource temporarily unavailable (os error 11)"));
+    assert!(is_lock_error(
+        "Status { code: LockError, err: \"lock held\" }"
+    ));
+    assert!(is_lock_error(
+        "Resource temporarily unavailable (os error 11)"
+    ));
     // The word "block" contains "lock": it must never count as a lock error,
     // otherwise a corrupt database would no longer be rebuilt.
-    assert!(!is_lock_error("Status { code: Corruption, err: \"bad block\" }"));
+    assert!(!is_lock_error(
+        "Status { code: Corruption, err: \"bad block\" }"
+    ));
 }

@@ -76,23 +76,13 @@ fn mempool_eviction_keeps_high_total_fee() {
         chain.mempool.clear();
 
         // Small transaction with high fee rate but low total fee.
-        let mut small_tx = xepay::transaction::Transaction::new(
-            "xreg1qsmall",
-            "xreg1qdest1",
-            1,
-            10_000,
-            0,
-        );
+        let mut small_tx =
+            xepay::transaction::Transaction::new("xreg1qsmall", "xreg1qdest1", 1, 10_000, 0);
         small_tx.txid = small_tx.compute_txid();
 
         // Large transaction with lower fee rate but higher total fee.
-        let mut large_tx = xepay::transaction::Transaction::new(
-            "xreg1qlarge",
-            "xreg1qdest2",
-            1,
-            100_000,
-            0,
-        );
+        let mut large_tx =
+            xepay::transaction::Transaction::new("xreg1qlarge", "xreg1qdest2", 1, 100_000, 0);
         large_tx.txid = large_tx.compute_txid();
 
         let small_size = Blockchain::tx_size_bytes(&small_tx);
@@ -190,7 +180,11 @@ fn reorg_with_missing_state_root_is_rejected() {
             err
         );
         // The live chain must be untouched (still genesis + block1).
-        assert_eq!(chain.chain.len(), 2, "a rejected reorg must not change the chain");
+        assert_eq!(
+            chain.chain.len(),
+            2,
+            "a rejected reorg must not change the chain"
+        );
     });
 }
 
@@ -206,16 +200,35 @@ fn wallet_encryption_never_reuses_a_nonce() {
         w.add_new_address(format!("entry-{}", i));
     }
     w.encrypt("correct horse battery staple").expect("encrypt");
-    let first: Vec<String> = w.entries.iter().map(|e| e.encryption_nonce.clone()).collect();
-    assert_eq!(first.iter().collect::<HashSet<_>>().len(), first.len(), "nonces must be unique");
+    let first: Vec<String> = w
+        .entries
+        .iter()
+        .map(|e| e.encryption_nonce.clone())
+        .collect();
+    assert_eq!(
+        first.iter().collect::<HashSet<_>>().len(),
+        first.len(),
+        "nonces must be unique"
+    );
 
     // Decrypt, then encrypt the same wallet again: all nonces must be new.
     let mut plain = w.decrypt("correct horse battery staple").expect("decrypt");
-    plain.encrypt("correct horse battery staple").expect("encrypt again");
-    let second: Vec<String> = plain.entries.iter().map(|e| e.encryption_nonce.clone()).collect();
-    assert!(first.iter().all(|n| !second.contains(n)), "a nonce was reused across saves");
+    plain
+        .encrypt("correct horse battery staple")
+        .expect("encrypt again");
+    let second: Vec<String> = plain
+        .entries
+        .iter()
+        .map(|e| e.encryption_nonce.clone())
+        .collect();
+    assert!(
+        first.iter().all(|n| !second.contains(n)),
+        "a nonce was reused across saves"
+    );
 
     // And it still decrypts to the same secrets.
-    let back = plain.decrypt("correct horse battery staple").expect("decrypt");
+    let back = plain
+        .decrypt("correct horse battery staple")
+        .expect("decrypt");
     assert_eq!(back.entries.len(), 4);
 }

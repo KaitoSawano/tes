@@ -364,10 +364,7 @@ impl SyncState {
     /// be requested from peers.
     pub fn download_window(&self, chain: &Blockchain) -> (u64, u64) {
         let start = chain.height() + 1;
-        let end = std::cmp::min(
-            start + BLOCK_DOWNLOAD_WINDOW,
-            self.best_known_height + 1,
-        );
+        let end = std::cmp::min(start + BLOCK_DOWNLOAD_WINDOW, self.best_known_height + 1);
         (start, end)
     }
 
@@ -465,8 +462,7 @@ impl SyncState {
         }
         if !self.orphan_order.is_empty() {
             let added_at = &self.orphan_added_at;
-            self.orphan_order
-                .retain(|hash| added_at.contains_key(hash));
+            self.orphan_order.retain(|hash| added_at.contains_key(hash));
         }
     }
 
@@ -487,14 +483,10 @@ impl SyncState {
                 break;
             }
         }
-        self.orphan_pool.insert(
-            hash.to_string(),
-            OrphanBlock {
-                block,
-                from_peer,
-            },
-        );
-        self.orphan_added_at.insert(hash.to_string(), Instant::now());
+        self.orphan_pool
+            .insert(hash.to_string(), OrphanBlock { block, from_peer });
+        self.orphan_added_at
+            .insert(hash.to_string(), Instant::now());
         self.orphan_order.push_back(hash.to_string());
         true
     }
@@ -637,7 +629,11 @@ impl SyncState {
 
         // Path 2: the block does not extend the active tip. Find its
         // parent in the active chain or in the side chain pool.
-        let parent_active = chain.chain.iter().find(|b| b.hash == block.previous_hash).cloned();
+        let parent_active = chain
+            .chain
+            .iter()
+            .find(|b| b.hash == block.previous_hash)
+            .cloned();
         let parent_side = sync_state
             .side_chain_pool
             .get(&block.previous_hash)
@@ -659,7 +655,9 @@ impl SyncState {
         // not the side branch. They are re-run in `reorganize` and in
         // `drain_orphans` right before the block is applied, when the
         // state has already been rolled back to the ancestor.
-        if let Err(e) = validate_block_structural(chain, &parent, &block, &sync_state.side_chain_pool) {
+        if let Err(e) =
+            validate_block_structural(chain, &parent, &block, &sync_state.side_chain_pool)
+        {
             return Ok(BlockOutcome::Invalid {
                 code: e.code,
                 message: e.message,
@@ -778,7 +776,9 @@ impl SyncState {
             Some(b) => b.clone(), // copy of the real parent block on our chain
             None => return Err("reorg rejected: ancestor block not found".into()), // cannot happen, checked above
         };
-        if let Err(e) = validate_block_structural(chain, &ancestor_block, &new_block, &HashMap::new()) {
+        if let Err(e) =
+            validate_block_structural(chain, &ancestor_block, &new_block, &HashMap::new())
+        {
             // Reject the forged / invalid block with its error code.
             return Err(format!(
                 "reorg block {} rejected: [{}] {}",
@@ -945,7 +945,8 @@ fn branch_nbits_after(
     parent: &Block,
     side_pool: &HashMap<String, Block>,
 ) -> Option<u32> {
-    let on_active = |b: &Block| chain.chain.get(b.index as usize).map(|a| a.hash == b.hash) == Some(true);
+    let on_active =
+        |b: &Block| chain.chain.get(b.index as usize).map(|a| a.hash == b.hash) == Some(true);
     // Side blocks of the branch, from `parent` downwards (index parent.index - k).
     let mut side: Vec<&Block> = Vec::new();
     let mut cur = parent;
@@ -966,7 +967,11 @@ fn branch_nbits_after(
             None
         }
     };
-    Some(Blockchain::nbits_after_view(parent.index, parent.nbits, &ts_at))
+    Some(Blockchain::nbits_after_view(
+        parent.index,
+        parent.nbits,
+        &ts_at,
+    ))
 }
 
 /// Apply a block to the live state atomically.
@@ -1075,7 +1080,12 @@ fn drain_orphans(chain: &mut Blockchain, sync_state: &mut SyncState) {
                 .iter()
                 .find(|b| b.hash == orphan.block.previous_hash)
                 .cloned()
-                .or_else(|| sync_state.side_chain_pool.get(&orphan.block.previous_hash).cloned());
+                .or_else(|| {
+                    sync_state
+                        .side_chain_pool
+                        .get(&orphan.block.previous_hash)
+                        .cloned()
+                });
             let parent = match parent {
                 Some(p) => p,
                 None => {
@@ -1085,7 +1095,12 @@ fn drain_orphans(chain: &mut Blockchain, sync_state: &mut SyncState) {
                     continue;
                 }
             };
-            if let Err(e) = validate_block_structural(chain, &parent, &orphan.block, &sync_state.side_chain_pool) {
+            if let Err(e) = validate_block_structural(
+                chain,
+                &parent,
+                &orphan.block,
+                &sync_state.side_chain_pool,
+            ) {
                 // The orphan was validated as a structural unit, but
                 // its parent may have changed. Drop it without
                 // punishing the peer that sent it.
@@ -1122,10 +1137,7 @@ fn drain_orphans(chain: &mut Blockchain, sync_state: &mut SyncState) {
                     // because a failure at this point is not proof of
                     // misbehavior.
                     if debug {
-                        eprintln!(
-                            "[p2p] dropping orphan {} after apply failure: {}",
-                            hash, e
-                        );
+                        eprintln!("[p2p] dropping orphan {} after apply failure: {}", hash, e);
                     }
                     continue;
                 }

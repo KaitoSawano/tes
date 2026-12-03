@@ -161,8 +161,8 @@ impl Wallet {
 
     pub fn add_new_address(&mut self, label: String) -> String {
         let kp = KeyPair::generate().expect("keypair generation failed");
-        let addr = address::address_from_public_key(&kp.public_key)
-            .expect("address generation failed");
+        let addr =
+            address::address_from_public_key(&kp.public_key).expect("address generation failed");
 
         let entry = WalletEntry {
             address: addr.clone(),

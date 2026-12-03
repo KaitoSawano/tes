@@ -15,7 +15,14 @@ fn a_bare_number_is_xepc() {
 
 #[test]
 fn units_work_in_any_letter_case() {
-    for s in ["150000000 aldian", "150000000 Aldian", "150000000 ALDIAN", "150000000ald", "150000000 Ald", "150000000 ALD"] {
+    for s in [
+        "150000000 aldian",
+        "150000000 Aldian",
+        "150000000 ALDIAN",
+        "150000000ald",
+        "150000000 Ald",
+        "150000000 ALD",
+    ] {
         assert_eq!(parse_amount(s), Ok(150_000_000), "{}", s);
     }
     for s in ["1.5 xepc", "1.5XEPC", "1.5 Xepc"] {

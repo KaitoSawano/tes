@@ -40,7 +40,10 @@ fn activation_boundary_is_consistent() {
 #[serial]
 fn mined_block_passes_and_tampering_fails() {
     let mut b = xephash_block();
-    assert!(pow::mine_xephash(&mut b, TEST_NBITS, None, false), "mining failed");
+    assert!(
+        pow::mine_xephash(&mut b, TEST_NBITS, None, false),
+        "mining failed"
+    );
     assert!(pow::block_meets_pow(&b));
     assert!(validation::rule_block_pow(&b).is_ok());
     assert_eq!(b.hash, b.calculate_hash(), "block id must match the header");
@@ -55,7 +58,11 @@ fn mined_block_passes_and_tampering_fails() {
             failures += 1;
         }
     }
-    assert!(failures >= 30, "tampered nonces passed too often: {}", failures);
+    assert!(
+        failures >= 30,
+        "tampered nonces passed too often: {}",
+        failures
+    );
 
     // Changing the committed state root invalidates the proof of work too.
     let mut s = b.clone().with_state_root("cd".repeat(32));
@@ -68,10 +75,18 @@ fn seal_hash_ignores_nonce_but_not_header_fields() {
     let b = xephash_block();
     let mut n = b.clone();
     n.nonce = 12_345;
-    assert_eq!(b.seal_hash(), n.seal_hash(), "nonce must not change the seal");
+    assert_eq!(
+        b.seal_hash(),
+        n.seal_hash(),
+        "nonce must not change the seal"
+    );
     let mut t = b.clone();
     t.timestamp += 1;
-    assert_ne!(b.seal_hash(), t.seal_hash(), "timestamp must change the seal");
+    assert_ne!(
+        b.seal_hash(),
+        t.seal_hash(),
+        "timestamp must change the seal"
+    );
     // The seal never equals the block hash of the same header.
     assert_ne!(hex::encode(b.seal_hash()), b.calculate_hash());
 }

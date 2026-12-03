@@ -56,7 +56,9 @@ impl ConsensusParams {
     /// Block reward at `height` (halves every `halving_interval` blocks).
     pub fn block_reward(&self, height: u64) -> u128 {
         // Number of halvings so far; a zero interval gives the largest value => reward 0.
-        let halvings = height.checked_div(self.halving_interval).unwrap_or(u64::MAX);
+        let halvings = height
+            .checked_div(self.halving_interval)
+            .unwrap_or(u64::MAX);
         // Shift amounts must fit u32; a bigger value means "shifted away completely".
         let shift = u32::try_from(halvings).unwrap_or(u32::MAX);
         // checked_shr returns None for shifts >= 128 bits, i.e. reward = 0.

@@ -11,9 +11,9 @@
 // not every helper is called here, so silence the dead-code warnings.
 #![allow(dead_code)]
 
+use serde::{Deserialize, Serialize};
 use xepay::block::Block;
 use xepay::transaction::Transaction;
-use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const USER_AGENT: &str = "/xepay:0.1.0/";
@@ -106,7 +106,7 @@ pub enum Message {
     NotFound(Vec<Inventory>),
     GetHeaders(BlockLocator),
     Headers(Vec<Block>),
-    Block(Block),
+    Block(Box<Block>),
     Tx(Transaction),
     Addr(Vec<NetAddr>),
     GetAddr,
@@ -405,7 +405,7 @@ impl Message {
             "block" => {
                 let b: Block =
                     serde_json::from_slice(payload).map_err(|e| format!("block: {}", e))?;
-                Ok(Message::Block(b))
+                Ok(Message::Block(Box::new(b)))
             }
             "tx" => {
                 let tx: Transaction =

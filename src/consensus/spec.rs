@@ -217,8 +217,7 @@ pub const DIFFICULTY_ADJUST_INTERVAL: u64 = 2_400;
 pub const RETARGET_TIMESPAN_SECS: u64 = DIFFICULTY_ADJUST_INTERVAL * POW_TARGET_SPACING_SECS;
 /// Base retarget window in blocks (2,400 blocks).
 pub const RETARGET_INTERVAL_BLOCKS: u64 = DIFFICULTY_ADJUST_INTERVAL;
-pub const POW_TARGET_TIMESPAN_SECS: u64 =
-    DIFFICULTY_ADJUST_INTERVAL * POW_TARGET_SPACING_SECS;
+pub const POW_TARGET_TIMESPAN_SECS: u64 = DIFFICULTY_ADJUST_INTERVAL * POW_TARGET_SPACING_SECS;
 // RULE parameter: base value only, it does not influence the genesis hash.
 pub const MINER_CONFIRMATION_WINDOW: u64 = 69_120;
 
@@ -265,22 +264,60 @@ pub const GENESIS_NBITS_REGTEST: u32 = 0x207fffff;
 // Legacy accessors
 // ----------------------------------------------------------------------
 
-pub fn coin_name() -> &'static str { COIN_NAME }
-pub fn symbol() -> &'static str { SYMBOL }
-pub fn version() -> &'static str { VERSION }
-pub fn protocol_version() -> u32 { PROTOCOL_VERSION }
-pub fn hash_algo() -> &'static str { HASH_ALGO }
-pub fn signature_algo() -> &'static str { SIGNATURE_ALGO }
-pub fn decimals() -> u32 { DECIMALS }
-pub fn ald_per_xepc() -> u64 { ALD_PER_XEPC }
-pub fn max_supply_xepc() -> u64 { MAX_SUPPLY_XEPC }
-pub fn max_supply() -> u64 { MAX_SUPPLY }
-pub fn initial_reward() -> u64 { INITIAL_REWARD }
-pub fn subsidy_halving_interval() -> u64 { SUBSIDY_HALVING_INTERVAL }
-pub fn reward_reduction_numerator() -> u64 { REWARD_REDUCTION_NUMERATOR }
-pub fn reward_reduction_denominator() -> u64 { REWARD_REDUCTION_DENOMINATOR }
-pub fn uncle_reward_divisor() -> u64 { UNCLE_REWARD_DIVISOR }
-pub fn pow_target_spacing_secs() -> u64 { POW_TARGET_SPACING_SECS }
-pub fn pow_target_timespan_secs() -> u64 { POW_TARGET_TIMESPAN_SECS }
-pub fn miner_confirmation_window() -> u64 { MINER_CONFIRMATION_WINDOW }
-pub fn difficulty_adjust_interval() -> u64 { DIFFICULTY_ADJUST_INTERVAL }
+pub fn coin_name() -> &'static str {
+    COIN_NAME
+}
+pub fn symbol() -> &'static str {
+    SYMBOL
+}
+pub fn version() -> &'static str {
+    VERSION
+}
+pub fn protocol_version() -> u32 {
+    PROTOCOL_VERSION
+}
+pub fn hash_algo() -> &'static str {
+    HASH_ALGO
+}
+pub fn signature_algo() -> &'static str {
+    SIGNATURE_ALGO
+}
+pub fn decimals() -> u32 {
+    DECIMALS
+}
+pub fn ald_per_xepc() -> u64 {
+    ALD_PER_XEPC
+}
+pub fn max_supply_xepc() -> u64 {
+    MAX_SUPPLY_XEPC
+}
+pub fn max_supply() -> u64 {
+    MAX_SUPPLY
+}
+pub fn initial_reward() -> u64 {
+    INITIAL_REWARD
+}
+pub fn subsidy_halving_interval() -> u64 {
+    SUBSIDY_HALVING_INTERVAL
+}
+pub fn reward_reduction_numerator() -> u64 {
+    REWARD_REDUCTION_NUMERATOR
+}
+pub fn reward_reduction_denominator() -> u64 {
+    REWARD_REDUCTION_DENOMINATOR
+}
+pub fn uncle_reward_divisor() -> u64 {
+    UNCLE_REWARD_DIVISOR
+}
+pub fn pow_target_spacing_secs() -> u64 {
+    POW_TARGET_SPACING_SECS
+}
+pub fn pow_target_timespan_secs() -> u64 {
+    POW_TARGET_TIMESPAN_SECS
+}
+pub fn miner_confirmation_window() -> u64 {
+    MINER_CONFIRMATION_WINDOW
+}
+pub fn difficulty_adjust_interval() -> u64 {
+    DIFFICULTY_ADJUST_INTERVAL
+}

@@ -88,15 +88,30 @@ pub fn rules_fingerprint_in(network: Network, schedule: &[rules::RuleEra]) -> St
         .map(|(name, d)| {
             format!(
                 "{}:{}:{}:{}:{}:{}:{}",
-                name, d.bit, d.start_time, d.timeout, d.min_activation_height, d.period, d.threshold
+                name,
+                d.bit,
+                d.start_time,
+                d.timeout,
+                d.min_activation_height,
+                d.period,
+                d.threshold
             )
         })
         .collect::<Vec<_>>()
         .join(",");
     let (state_root_activation, xephash_activation) = match network {
-        Network::Main => (rules::STATE_ROOT_ACTIVATION_MAIN, rules::XEPHASH_ACTIVATION_MAIN),
-        Network::Test => (rules::STATE_ROOT_ACTIVATION_TEST, rules::XEPHASH_ACTIVATION_TEST),
-        Network::Regtest => (rules::STATE_ROOT_ACTIVATION_REGTEST, rules::XEPHASH_ACTIVATION_REGTEST),
+        Network::Main => (
+            rules::STATE_ROOT_ACTIVATION_MAIN,
+            rules::XEPHASH_ACTIVATION_MAIN,
+        ),
+        Network::Test => (
+            rules::STATE_ROOT_ACTIVATION_TEST,
+            rules::XEPHASH_ACTIVATION_TEST,
+        ),
+        Network::Regtest => (
+            rules::STATE_ROOT_ACTIVATION_REGTEST,
+            rules::XEPHASH_ACTIVATION_REGTEST,
+        ),
     };
     let parts: Vec<String> = vec![
         "xepay-rules-fingerprint".to_string(),
@@ -169,15 +184,15 @@ pub use spec::pow_target_spacing_secs;
 pub use spec::pow_target_timespan_secs;
 pub use spec::protocol_version;
 pub use spec::reward_reduction_denominator;
-pub use spec::uncle_reward_divisor;
 pub use spec::reward_reduction_numerator;
 pub use spec::signature_algo;
 pub use spec::subsidy_halving_interval;
 pub use spec::symbol;
+pub use spec::uncle_reward_divisor;
 pub use spec::version;
 
 // Re-export the new unit-related constants.
 pub use spec::ald_per_xepc;
+pub use spec::ALD_PER_XEPC;
 pub use spec::UNIT_NAME;
 pub use spec::UNIT_SYMBOL;
-pub use spec::ALD_PER_XEPC;

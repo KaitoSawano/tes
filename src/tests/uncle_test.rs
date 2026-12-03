@@ -15,8 +15,8 @@ use serial_test::serial;
 use std::sync::Mutex;
 use xepay::block::Block;
 use xepay::blockchain::Blockchain;
-use xepay::consensus::spec::{self, Network};
 use xepay::consensus::rules;
+use xepay::consensus::spec::{self, Network};
 use xepay::ed25519::{address, keypair::KeyPair};
 use xepay::pow;
 use xepay::transaction::Transaction;
@@ -71,9 +71,18 @@ fn mined_uncle(index: u64, prev_hash: &str, mined_for: &str, tag: u64) -> Block 
 
 /// A block that includes `uncles` (the hash and the reward are set by `with_uncles`).
 fn container(index: u64, subsidy: u64, fees: u64, uncles: Vec<Block>) -> Block {
-    Block::new_for(index, "p".repeat(64), subsidy, fees, EASY, Vec::new(), "miner".into(), 0)
-        .expect("block")
-        .with_uncles(uncles)
+    Block::new_for(
+        index,
+        "p".repeat(64),
+        subsidy,
+        fees,
+        EASY,
+        Vec::new(),
+        "miner".into(),
+        0,
+    )
+    .expect("block")
+    .with_uncles(uncles)
 }
 
 /// Set the uncles of `b` as they are, WITHOUT the clean-up of `with_uncles`,
@@ -114,8 +123,14 @@ fn code_of<T>(r: Result<T, validation::ValidationError>) -> &'static str {
 }
 
 fn total_of(chain: &Blockchain, addr: &str) -> u64 {
-    let acc = chain.state.get_account(addr).unwrap().expect("account exists");
-    acc.immature_rewards.values().fold(acc.balance, |s, v| s + *v)
+    let acc = chain
+        .state
+        .get_account(addr)
+        .unwrap()
+        .expect("account exists");
+    acc.immature_rewards
+        .values()
+        .fold(acc.balance, |s, v| s + *v)
 }
 
 // ----------------------------------------------------------------------
@@ -127,7 +142,10 @@ fn uncle_reward_is_one_thirty_second_of_the_subsidy() {
     assert_eq!(spec::UNCLE_REWARD_DIVISOR, 32);
     let subsidy = 15 * spec::ALD_PER_XEPC;
     assert_eq!(Block::uncle_reward_for(subsidy), subsidy / 32);
-    assert_eq!(Block::uncles_total_for(subsidy, 2), Some(2 * (subsidy / 32)));
+    assert_eq!(
+        Block::uncles_total_for(subsidy, 2),
+        Some(2 * (subsidy / 32))
+    );
     // At most two uncles can never take the whole subsidy.
     for s in [0u64, 1, 31, 32, 33, 1_000, subsidy, u64::MAX] {
         let paid = Block::uncles_total_for(s, rules::MAX_UNCLES_PER_BLOCK).expect("no overflow");
@@ -147,8 +165,15 @@ fn uncle_rewards_come_out_of_the_subsidy_not_on_top() {
     let b = container(BASE + 10, subsidy, fees, vec![u1, u2]);
 
     let each = subsidy / 32;
-    assert_eq!(b.subsidy, subsidy, "the subsidy field stays the full subsidy (it is the new money)");
-    assert_eq!(b.reward, subsidy - 2 * each + fees, "the miner gets the subsidy minus the uncle rewards plus the fees");
+    assert_eq!(
+        b.subsidy, subsidy,
+        "the subsidy field stays the full subsidy (it is the new money)"
+    );
+    assert_eq!(
+        b.reward,
+        subsidy - 2 * each + fees,
+        "the miner gets the subsidy minus the uncle rewards plus the fees"
+    );
     // What is paid in total is exactly subsidy + fees: nothing is created on top.
     assert_eq!(b.reward + 2 * each, subsidy + fees);
     assert_eq!(validation::expected_block_reward(&b).unwrap(), b.reward);
@@ -226,7 +251,9 @@ fn header_rules_accept_a_good_uncle_and_reject_every_defect() {
     assert!(validation::rule_block_uncles_header(&ok).is_ok());
 
     // Too many uncles.
-    let many: Vec<Block> = (0..3).map(|i| mined_uncle(BASE + 6, &"1".repeat(64), "a1", 10 + i)).collect();
+    let many: Vec<Block> = (0..3)
+        .map(|i| mined_uncle(BASE + 6, &"1".repeat(64), "a1", 10 + i))
+        .collect();
     let mut b = ok.clone();
     set_raw_uncles(&mut b, many);
     assert_eq!(code_of(validation::rule_block_uncles_header(&b)), "E070");
@@ -318,33 +345,48 @@ fn ancestry_rejects_every_defect() {
         on_chain.mined_for = miner.clone();
         let mut b = container(next, subsidy, 0, Vec::new());
         set_raw_uncles(&mut b, vec![on_chain]);
-        assert_eq!(code_of(validation::rule_block_uncle_ancestry(&chain, &b)), "E078");
+        assert_eq!(
+            code_of(validation::rule_block_uncle_ancestry(&chain, &b)),
+            "E078"
+        );
 
         // Not a child of an ancestor.
         let mut orphan = good.clone();
         orphan.previous_hash = "f".repeat(64);
         let mut b = container(next, subsidy, 0, Vec::new());
         set_raw_uncles(&mut b, vec![orphan]);
-        assert_eq!(code_of(validation::rule_block_uncle_ancestry(&chain, &b)), "E077");
+        assert_eq!(
+            code_of(validation::rule_block_uncle_ancestry(&chain, &b)),
+            "E077"
+        );
 
         // It must use the difficulty of its height.
         let mut easier = good.clone();
         easier.nbits = 0x2100ffff;
         let mut b = container(next, subsidy, 0, Vec::new());
         set_raw_uncles(&mut b, vec![easier]);
-        assert_eq!(code_of(validation::rule_block_uncle_ancestry(&chain, &b)), "E078");
+        assert_eq!(
+            code_of(validation::rule_block_uncle_ancestry(&chain, &b)),
+            "E078"
+        );
 
         // Its miner address must be valid.
         let mut nobody = good.clone();
         nobody.mined_for = "not-an-address".into();
         let mut b = container(next, subsidy, 0, Vec::new());
         set_raw_uncles(&mut b, vec![nobody]);
-        assert_eq!(code_of(validation::rule_block_uncle_ancestry(&chain, &b)), "E049");
+        assert_eq!(
+            code_of(validation::rule_block_uncle_ancestry(&chain, &b)),
+            "E049"
+        );
 
         // Already included by an earlier block.
         chain.chain[(BASE + 10) as usize].uncles = vec![good.clone()];
         let b = container(next, subsidy, 0, vec![good.clone()]);
-        assert_eq!(code_of(validation::rule_block_uncle_ancestry(&chain, &b)), "E079");
+        assert_eq!(
+            code_of(validation::rule_block_uncle_ancestry(&chain, &b)),
+            "E079"
+        );
     });
 }
 
@@ -407,10 +449,19 @@ fn connecting_a_block_with_uncles_pays_everyone_and_creates_exactly_the_subsidy(
             .expect("candidate");
         assert_eq!(fees, 0);
         let prev = chain.chain.last().unwrap().clone();
-        let block = Block::new_for(next, prev.hash.clone(), subsidy, fees, EASY, txs, nephew.clone(), prev.chainwork)
-            .expect("block")
-            .with_uncles(uncles)
-            .with_state_root(root);
+        let block = Block::new_for(
+            next,
+            prev.hash.clone(),
+            subsidy,
+            fees,
+            EASY,
+            txs,
+            nephew.clone(),
+            prev.chainwork,
+        )
+        .expect("block")
+        .with_uncles(uncles)
+        .with_state_root(root);
         assert!(validation::rule_block_reward(&block).is_ok());
 
         // connect_block checks the uncle ancestry, the state root declared in the
@@ -443,7 +494,9 @@ fn connecting_a_block_that_reuses_an_uncle_fails() {
         // An earlier block already carries this uncle.
         chain.chain[(BASE + 10) as usize].uncles = vec![u.clone()];
         let block = container(next, subsidy, 0, vec![u]);
-        let err = chain.connect_block(&block).expect_err("a reused uncle must be refused");
+        let err = chain
+            .connect_block(&block)
+            .expect_err("a reused uncle must be refused");
         assert!(err.contains("E079"), "unexpected error: {}", err);
     });
 }
@@ -455,7 +508,15 @@ fn uncle_rules_are_rule_parameters_and_the_divisor_is_a_genesis_parameter() {
     // are scheduled rules.
     assert_eq!(rules::BASE_RULES.max_uncles_per_block, 2);
     assert_eq!(rules::BASE_RULES.max_uncle_depth, 6);
-    assert_eq!(rules::max_uncles_per_block_at(0), 0, "the genesis block has no uncles");
-    assert_eq!(rules::max_uncles_per_block_at(1), 0, "no uncles before the activation height");
+    assert_eq!(
+        rules::max_uncles_per_block_at(0),
+        0,
+        "the genesis block has no uncles"
+    );
+    assert_eq!(
+        rules::max_uncles_per_block_at(1),
+        0,
+        "no uncles before the activation height"
+    );
     assert_eq!(rules::max_uncles_per_block_at(u64::MAX), 2);
 }

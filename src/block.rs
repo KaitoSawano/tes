@@ -369,7 +369,7 @@ impl Block {
                 rem[i] = (rem[i] << 1) | (rem[i + 1] >> 63); // shift remainder left by one
             }
             rem[3] = (rem[3] << 1) | ((n[bit / 64] >> (63 - (bit % 64))) & 1); // bring in next numerator bit
-            // Compare rem >= d (a set `top` bit means rem is certainly larger).
+                                                                               // Compare rem >= d (a set `top` bit means rem is certainly larger).
             let ge = top == 1 || {
                 let mut ord = std::cmp::Ordering::Equal; // limb-wise comparison
                 for i in 0..4 {
@@ -621,7 +621,9 @@ impl Block {
         eprintln!();
         eprintln!("pub const EXPECTED_GENESIS_NONCE: u64 = {};", b.nonce);
         eprintln!();
-        eprintln!("(values above come from the pinned nonce; run `xepay-genesis` to mine a new genesis)");
+        eprintln!(
+            "(values above come from the pinned nonce; run `xepay-genesis` to mine a new genesis)"
+        );
         eprintln!();
 
         std::process::exit(1);

@@ -24,7 +24,9 @@ pub struct State {
 impl State {
     /// Empty state.
     pub fn new() -> Self {
-        State { accounts: BTreeMap::new() }
+        State {
+            accounts: BTreeMap::new(),
+        }
     }
 
     /// Look up an account.
@@ -71,25 +73,32 @@ impl State {
 /// Scratch layer on top of a `State`: reads fall through to the base, writes
 /// stay in `dirty` until committed.
 pub struct Overlay<'a> {
-    base: &'a State,                         // untouched database
-    dirty: BTreeMap<Address, AccountState>,  // accounts changed so far
+    base: &'a State,                        // untouched database
+    dirty: BTreeMap<Address, AccountState>, // accounts changed so far
 }
 
 impl<'a> Overlay<'a> {
     /// New empty overlay over `base`.
     pub fn new(base: &'a State) -> Self {
-        Overlay { base, dirty: BTreeMap::new() }
+        Overlay {
+            base,
+            dirty: BTreeMap::new(),
+        }
     }
 
     /// Current version of an account (dirty copy first, then the base).
     pub fn get(&self, address: &Address) -> Option<AccountState> {
-        self.dirty.get(address).or_else(|| self.base.get(address)).cloned()
+        self.dirty
+            .get(address)
+            .or_else(|| self.base.get(address))
+            .cloned()
     }
 
     /// Like `get`, but an unknown address yields a fresh account (implicit
     /// account creation on the first incoming payment).
     pub fn get_or_new(&self, address: &Address) -> AccountState {
-        self.get(address).unwrap_or_else(|| AccountState::new(*address))
+        self.get(address)
+            .unwrap_or_else(|| AccountState::new(*address))
     }
 
     /// Store a changed account in the overlay.
