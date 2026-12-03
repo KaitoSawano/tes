@@ -635,7 +635,7 @@ fn recover_state(chain: &mut Blockchain) -> Result<(), String> {
         return Ok(());
     }
 
-    if st.height == tip.index + 1 {
+    if tip.index.checked_add(1) == Some(st.height) {
         let new_tip = crate::storage::StateTip {
             height: tip.index,
             hash: tip.hash.clone(),

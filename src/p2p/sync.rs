@@ -891,8 +891,11 @@ fn validate_block_structural(
     validation::rule_block_reward(block)?;
     validation::rule_block_coinbase_consistent(block)?;
     validation::rule_mined_for_valid(block, chain)?;
-    validation::rule_block_pow(block)?;
     validation::rule_block_tx_count(block)?;
+    // The timestamp (including the future limit) is checked before any
+    // difficulty arithmetic, and the proof of work is checked LAST: it is the
+    // only expensive step, so a block with a wrong `nbits` or an invalid
+    // timestamp is refused without hashing it.
     validation::rule_block_timestamp_monotonic(parent, block)?;
     validation::rule_block_checkpoint(block)?;
     validation::rule_block_chainwork(parent, block)?;
@@ -928,6 +931,8 @@ fn validate_block_structural(
             ),
         ));
     }
+
+    validation::rule_block_pow(block)?;
 
     Ok(())
 }

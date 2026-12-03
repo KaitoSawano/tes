@@ -95,13 +95,22 @@ pub fn get_softfork_deployment(name: &str) -> Option<&'static SoftForkDeployment
         .map(|(_, d)| d)
 }
 
+/// Block timestamp (milliseconds, `u128`) as whole seconds in an `i64`.
+/// The conversion is checked: a value that does not fit saturates instead of
+/// wrapping to a negative number. Timestamps of accepted blocks are bounded by
+/// the future-time rule, so saturation can only be reached by input that is
+/// refused anyway.
+pub fn timestamp_secs(ms: u128) -> i64 {
+    i64::try_from(ms / 1000).unwrap_or(i64::MAX)
+}
+
 pub fn median_time_past(chain: &Blockchain) -> i64 {
     let mut timestamps: Vec<i64> = chain
         .chain
         .iter()
         .rev()
         .take(11)
-        .map(|b| (b.timestamp / 1000) as i64)
+        .map(|b| timestamp_secs(b.timestamp))
         .collect();
     if timestamps.is_empty() {
         return 0;
@@ -1397,7 +1406,7 @@ impl Blockchain {
         let median_time_past = |height: u64| -> Option<i64> {
             let mut times: Vec<i64> = Vec::with_capacity(11);
             for i in height.saturating_sub(10)..=height {
-                times.push((ts_at(i)? / 1000) as i64);
+                times.push(timestamp_secs(ts_at(i)?));
             }
             times.sort();
             Some(times[times.len() / 2])
