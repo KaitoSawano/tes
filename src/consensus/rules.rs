@@ -20,6 +20,13 @@ pub const COINBASE_MATURITY: u64 = 100;
 // The maximum number of transactions allowed in a single block.
 pub const MAX_TX_PER_BLOCK: usize = 1_000;
 
+/// Hard ceiling on the transactions of one block that the wire decoder will
+/// even start to read (see `p2p::message`). It is NOT a consensus rule: the
+/// rule is `max_tx_per_block_at`, which stays far below it. A schedule that
+/// asked for more than the ceiling is refused by `validate_schedule_in`, so
+/// the decoder can never refuse a block the rules would accept.
+pub const MAX_TX_PER_BLOCK_CEILING: usize = 100_000;
+
 // The maximum number of inputs per transaction (unused in the account-based model).
 pub const MAX_INPUTS_PER_TX: usize = 1_000;
 
@@ -357,6 +364,7 @@ pub fn validate_schedule_in(schedule: &[RuleEra]) -> Result<(), String> {
         let r = era.rules;
         // A zero era length would divide by zero in the reward formula.
         if r.max_tx_per_block == 0
+            || r.max_tx_per_block > MAX_TX_PER_BLOCK_CEILING
             || r.max_note_len == 0
             || r.block_version == 0
             || r.max_message_len == 0

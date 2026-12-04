@@ -9,6 +9,15 @@ use crate::datadir;
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, MutexGuard};
 
+/// Default for `rpcmaxconnections`.
+pub const DEFAULT_RPC_MAX_CONNECTIONS: usize = 64;
+/// Largest accepted `rpcmaxconnections` (one thread per connection).
+pub const MAX_RPC_MAX_CONNECTIONS: usize = 1024;
+
+fn default_rpc_max_connections() -> usize {
+    DEFAULT_RPC_MAX_CONNECTIONS
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub network: Network,
@@ -18,6 +27,10 @@ pub struct Config {
     pub rpc_user: String,
     #[serde(default)]
     pub rpc_password: String,
+    /// `rpcmaxconnections`: how many RPC connections the node serves at the same
+    /// time. Further connections are answered with HTTP 503 and closed.
+    #[serde(default = "default_rpc_max_connections")]
+    pub rpc_max_connections: usize,
     pub listen_addr: String,
     pub bootstrap: Vec<String>,
     /// `addnode=host[:port]` lines: nodes to keep a connection to (like Bitcoin Core).
@@ -36,6 +49,7 @@ impl Config {
             rpc_addr: format!("127.0.0.1:{}", network.default_rpc_port()),
             rpc_user: String::new(),
             rpc_password: String::new(),
+            rpc_max_connections: DEFAULT_RPC_MAX_CONNECTIONS,
             listen_addr: format!("0.0.0.0:{}", network.default_port()),
             bootstrap: Vec::new(),
             addnode: Vec::new(),
@@ -109,6 +123,14 @@ impl Config {
             "rpcport" => cfg.rpc_addr = with_port(&cfg.rpc_addr, "127.0.0.1", value),
             "rpcuser" => cfg.rpc_user = value.to_string(),
             "rpcpassword" => cfg.rpc_password = value.to_string(),
+            // A value outside 1..=MAX_RPC_MAX_CONNECTIONS (or not a number) is ignored.
+            "rpcmaxconnections" => {
+                if let Ok(n) = value.parse::<usize>() {
+                    if (1..=MAX_RPC_MAX_CONNECTIONS).contains(&n) {
+                        cfg.rpc_max_connections = n;
+                    }
+                }
+            }
             "rpcbind" => {
                 // `host:port`, or a bare IP address that keeps the current port.
                 cfg.rpc_addr = match value.parse::<std::net::IpAddr>() {
@@ -153,6 +175,9 @@ impl Config {
         if !self.rpc_password.is_empty() {
             out.push_str(&format!("rpcuser={}\n", self.rpc_user));
             out.push_str(&format!("rpcpassword={}\n", self.rpc_password));
+        }
+        if self.rpc_max_connections != DEFAULT_RPC_MAX_CONNECTIONS {
+            out.push_str(&format!("rpcmaxconnections={}\n", self.rpc_max_connections));
         }
         out.push_str(&format!("port={}\n", port));
         out.push_str(&format!("listen={}\n", self.listen_addr));
@@ -223,7 +248,7 @@ fn cli_overrides() -> MutexGuard<'static, Vec<(String, String)>> {
 /// Handle a configuration option given on the command line (`-rpcport=7554`,
 /// `--addnode=host:7555`, ...). Returns `Ok(true)` when `arg` was one of them,
 /// `Ok(false)` when it is something else, and `Err` for a bad value.
-/// Supported: `rpcport`, `rpcbind`, `rpcuser`, `rpcpassword`, `port`, `listen`,
+/// Supported: `rpcport`, `rpcbind`, `rpcuser`, `rpcpassword`, `rpcmaxconnections`, `port`, `listen`,
 /// `bind` (same as `listen`), `addnode`, `bootstrap`, `miningaddress`.
 pub fn apply_cli_option(arg: &str) -> Result<bool, String> {
     let stripped = match arg.strip_prefix("--").or_else(|| arg.strip_prefix('-')) {
@@ -236,8 +261,8 @@ pub fn apply_cli_option(arg: &str) -> Result<bool, String> {
     };
     let value = value.trim().trim_matches('"');
     let key = match key {
-        "rpcport" | "rpcbind" | "rpcuser" | "rpcpassword" | "port" | "listen" | "addnode"
-        | "bootstrap" | "miningaddress" => key,
+        "rpcport" | "rpcbind" | "rpcuser" | "rpcpassword" | "rpcmaxconnections" | "port"
+        | "listen" | "addnode" | "bootstrap" | "miningaddress" => key,
         "bind" => "listen",
         _ => return Ok(false),
     };
@@ -248,6 +273,14 @@ pub fn apply_cli_option(arg: &str) -> Result<bool, String> {
         return Err(format!(
             "option -{}: '{}' is not a valid port (1-65535)",
             key, value
+        ));
+    }
+    if key == "rpcmaxconnections"
+        && !matches!(value.parse::<usize>(), Ok(n) if (1..=MAX_RPC_MAX_CONNECTIONS).contains(&n))
+    {
+        return Err(format!(
+            "option -{}: '{}' is not valid (1-{})",
+            key, value, MAX_RPC_MAX_CONNECTIONS
         ));
     }
     cli_overrides().push((key.to_string(), value.to_string()));

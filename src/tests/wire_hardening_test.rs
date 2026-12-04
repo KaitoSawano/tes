@@ -6,7 +6,14 @@
 //! varints, exact consumption of fixed-layout messages and bounded counts.
 //! Honest encoders (`Message::serialize`) are unaffected by these rules.
 
-use xepay::p2p::message::{InvType, Inventory, Message, MAX_ADDR_ITEMS, MAX_INV_ITEMS};
+use serde_json::{json, Value};
+use xepay::block::Block;
+use xepay::consensus::rules::MAX_TX_PER_BLOCK_CEILING;
+use xepay::consensus::spec;
+use xepay::p2p::framing::{self, max_payload_for, MAX_PAYLOAD_LEN};
+use xepay::p2p::message::{
+    InvType, Inventory, Message, MAX_ADDR_ITEMS, MAX_HEADERS_ITEMS, MAX_INV_ITEMS,
+};
 
 fn inv(n: usize) -> Message {
     Message::Inv(
@@ -153,4 +160,175 @@ fn addresses_learned_from_peers_must_be_public_unless_private_is_allowed() {
     for public in ["8.8.8.8:7555", "93.184.216.34:7555", "[2606:4700::1]:7555"] {
         assert!(ok(&a(public), false), "{} is public", public);
     }
+}
+
+// ------------------------------------- JSON messages: shape before parsing
+
+/// The JSON of a header-only block (what an honest `headers` entry looks like).
+fn header_json() -> Value {
+    let mut v = serde_json::to_value(Block::genesis()).unwrap();
+    // The genesis block carries its coinbase; a header does not carry a body.
+    v["transactions"] = json!([]);
+    v["uncles"] = json!([]);
+    v
+}
+
+fn bytes_of(v: &Value) -> Vec<u8> {
+    serde_json::to_vec(v).unwrap()
+}
+
+fn error_of(command: &str, payload: &[u8]) -> String {
+    match Message::deserialize(command, payload) {
+        Err(e) => e,
+        Ok(_) => panic!("{} was accepted, it must be refused", command),
+    }
+}
+
+#[test]
+fn an_honest_headers_message_is_accepted() {
+    let headers = Value::Array(vec![header_json(); 3]);
+    match Message::deserialize("headers", &bytes_of(&headers)) {
+        Ok(Message::Headers(h)) => assert_eq!(h.len(), 3),
+        other => panic!("honest headers refused: {:?}", other.err()),
+    }
+    // An empty list is a normal answer too.
+    assert!(Message::deserialize("headers", b"[]").is_ok());
+}
+
+#[test]
+fn headers_with_a_body_are_refused_by_the_shape_check() {
+    let mut h = header_json();
+    h["transactions"] = json!([null]); // one entry is enough: the shape check counts
+    let err = error_of("headers", &bytes_of(&Value::Array(vec![h])));
+    assert!(err.starts_with("headers:"), "{}", err);
+
+    let mut h = header_json();
+    h["uncles"] = json!([header_json()]);
+    let err = error_of("headers", &bytes_of(&Value::Array(vec![h])));
+    assert!(err.starts_with("headers:"), "{}", err);
+}
+
+#[test]
+fn more_than_the_allowed_number_of_headers_is_refused() {
+    let one = serde_json::to_string(&header_json()).unwrap();
+    let over = MAX_HEADERS_ITEMS + 1;
+    let payload = format!("[{}]", vec![one.as_str(); over].join(","));
+    assert!(payload.len() <= max_payload_for("headers"));
+    let err = error_of("headers", payload.as_bytes());
+    assert!(err.contains("more than"), "{}", err);
+}
+
+#[test]
+fn a_block_with_too_many_transactions_or_uncles_is_refused() {
+    // The entries are not even valid transactions: the count alone refuses it,
+    // before any transaction is built.
+    let mut b = header_json();
+    b["transactions"] = Value::Array(vec![Value::Null; MAX_TX_PER_BLOCK_CEILING + 1]);
+    let err = error_of("block", &bytes_of(&b));
+    assert!(err.starts_with("block:") && err.contains("more than"), "{}", err);
+
+    let mut b = header_json();
+    b["uncles"] = Value::Array(vec![header_json(); spec::UNCLE_REWARD_DIVISOR as usize + 1]);
+    let err = error_of("block", &bytes_of(&b));
+    assert!(err.contains("uncles"), "{}", err);
+
+    // An uncle is header-only: it must not carry a body of its own.
+    let mut uncle = header_json();
+    uncle["transactions"] = json!([null]);
+    let mut b = header_json();
+    b["uncles"] = json!([uncle]);
+    assert!(error_of("block", &bytes_of(&b)).starts_with("block:"));
+}
+
+#[test]
+fn an_honest_block_and_a_deeply_nested_payload_are_handled() {
+    let honest = bytes_of(&header_json());
+    assert!(matches!(
+        Message::deserialize("block", &honest),
+        Ok(Message::Block(_))
+    ));
+
+    // Nesting far beyond what the JSON parser accepts is an error, not a crash.
+    let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+    assert!(Message::deserialize("headers", deep.as_bytes()).is_err());
+    assert!(Message::deserialize("block", deep.as_bytes()).is_err());
+    let deep_obj = format!("{}1{}", "{\"a\":".repeat(100_000), "}".repeat(100_000));
+    assert!(Message::deserialize("block", deep_obj.as_bytes()).is_err());
+}
+
+#[test]
+fn trailing_data_after_the_json_value_is_refused() {
+    let mut payload = bytes_of(&header_json());
+    payload.extend_from_slice(b" garbage");
+    assert!(Message::deserialize("block", &payload).is_err());
+    assert!(Message::deserialize("headers", b"[] x").is_err());
+}
+
+// ------------------------------------------------ per-command size limits
+
+#[test]
+fn each_command_has_its_own_payload_limit() {
+    assert_eq!(max_payload_for("verack"), 0);
+    assert_eq!(max_payload_for("getaddr"), 0);
+    assert_eq!(max_payload_for("ping"), 8);
+    assert_eq!(max_payload_for("pong"), 8);
+    assert_eq!(max_payload_for("block"), MAX_PAYLOAD_LEN);
+    assert!(max_payload_for("tx") < MAX_PAYLOAD_LEN);
+    assert!(max_payload_for("headers") < MAX_PAYLOAD_LEN);
+    assert!(max_payload_for("whatever-unknown") < MAX_PAYLOAD_LEN);
+    // The honest encoders always fit their own limit.
+    for m in [inv(MAX_INV_ITEMS), Message::Ping(1), Message::Pong(2)] {
+        assert!(m.serialize().len() <= max_payload_for(m.command()), "{}", m.command());
+    }
+}
+
+#[test]
+fn the_decoder_applies_the_command_limit_on_its_own() {
+    assert!(Message::deserialize("ping", &[0u8; 9]).is_err());
+    assert!(Message::deserialize("verack", &[0u8; 1]).is_err());
+    let big = vec![b' '; max_payload_for("tx") + 1];
+    assert!(error_of("tx", &big).contains("exceeds the limit"));
+}
+
+/// A frame header (magic, command, length, checksum) and nothing else.
+fn frame_header(command: &str, length: u32) -> Vec<u8> {
+    let mut h = Vec::new();
+    h.extend_from_slice(&spec::current_network().magic());
+    let mut name = [0u8; framing::COMMAND_LEN];
+    name[..command.len()].copy_from_slice(command.as_bytes());
+    h.extend_from_slice(&name);
+    h.extend_from_slice(&length.to_le_bytes());
+    h.extend_from_slice(&[0u8; 4]); // checksum: never reached for these frames
+    h
+}
+
+#[test]
+fn an_oversized_frame_is_refused_before_its_payload_is_read() {
+    // Only the 24 byte header is available. If the node tried to read the
+    // announced payload it would fail with UnexpectedEof; the limit check has
+    // to answer first with InvalidData.
+    for (command, length) in [
+        ("ping", 1024 * 1024u32),
+        ("verack", 1),
+        ("inv", 4 * 1024 * 1024),
+        ("tx", 1024 * 1024),
+        ("headers", 64 * 1024 * 1024),
+        ("block", MAX_PAYLOAD_LEN as u32 + 1),
+        ("nonsense", 1024 * 1024),
+    ] {
+        let header = frame_header(command, length);
+        let err = framing::read_message(&mut std::io::Cursor::new(header))
+            .expect_err(command);
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData, "{}", command);
+    }
+}
+
+#[test]
+fn a_frame_at_the_limit_is_still_read() {
+    let mut out = Vec::new();
+    framing::write_message(&mut out, "ping", &7u64.to_le_bytes()).unwrap();
+    let (command, payload) = framing::read_message(&mut std::io::Cursor::new(out)).unwrap();
+    assert_eq!(command, "ping");
+    assert_eq!(payload.len(), 8);
+    assert_eq!(framing::command_of_header(&frame_header("block", 0)), "block");
 }

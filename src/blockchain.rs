@@ -795,47 +795,95 @@ impl Blockchain {
     /// ones after it), and never one of the newcomer's own sender.
     fn make_room_for(&mut self, tx: &Transaction, tx_size: usize) -> bool {
         let new_rate = Self::fee_rate(tx);
-        let mut guard = self.mempool.len() + 1;
-        while (self.mempool.len() >= MEMPOOL_MAX_TXS
-            || self.mempool_size_bytes() + tx_size > MAX_MEMPOOL_SIZE_BYTES)
-            && guard > 0
-        {
+        // Plan first, change nothing: the mempool is only touched when the
+        // WHOLE plan is possible. (It used to evict one victim at a time and
+        // could drop several valid transactions before finding out that the
+        // next victim pays more than the newcomer, and then reject the
+        // newcomer anyway.)
+        let mut plan = match Self::plan_eviction(
+            &self.mempool,
+            tx,
+            tx_size,
+            MEMPOOL_MAX_TXS,
+            MAX_MEMPOOL_SIZE_BYTES,
+        ) {
+            Some(p) => p,
+            None => return false, // the mempool is exactly as it was
+        };
+        // Remove from the highest index down so the remaining indexes stay valid.
+        plan.sort_unstable_by(|a, b| b.cmp(a));
+        for idx in plan {
+            let removed = self.mempool.remove(idx);
+            self.mempool_timestamps.remove(&removed.txid);
+            println!(
+                "[mempool] Evicted tx {} (fee rate {}) for a higher-paying tx ({})",
+                removed.txid,
+                Self::fee_rate(&removed),
+                new_rate
+            );
+        }
+        true
+    }
+
+    /// Decide which entries of `mempool` must go to admit `tx`, WITHOUT
+    /// changing anything. Returns the indexes to remove (in eviction order),
+    /// or `None` when `tx` cannot be admitted: the caller then leaves the
+    /// mempool untouched.
+    ///
+    /// The victim of each step is the cheapest fee rate among the LAST
+    /// transaction of every other sender (evicting an earlier nonce would
+    /// invalidate the ones after it, and the newcomer's own sender is never
+    /// evicted). After a victim is chosen, the previous nonce of that sender
+    /// becomes its new last transaction. Every victim must be beaten by the
+    /// newcomer by at least the RBF bump, otherwise the whole plan fails.
+    pub fn plan_eviction(
+        mempool: &[Transaction],
+        tx: &Transaction,
+        tx_size: usize,
+        max_txs: usize,
+        max_bytes: usize,
+    ) -> Option<Vec<usize>> {
+        let new_rate = Self::fee_rate(tx);
+        let mut len = mempool.len();
+        let mut bytes: usize = mempool.iter().map(Self::tx_size_bytes).sum();
+        let mut gone: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut plan: Vec<usize> = Vec::new();
+        let mut guard = mempool.len() + 1;
+        while (len >= max_txs || bytes.saturating_add(tx_size) > max_bytes) && guard > 0 {
             guard -= 1;
             let victim = {
                 let mut tail: std::collections::HashMap<&str, usize> =
                     std::collections::HashMap::new();
-                for (i, t) in self.mempool.iter().enumerate() {
-                    if t.from == tx.from {
+                for (i, t) in mempool.iter().enumerate() {
+                    if gone.contains(&i) || t.from == tx.from {
                         continue;
                     }
                     match tail.get(t.from.as_str()) {
-                        Some(&j) if self.mempool[j].nonce >= t.nonce => {}
+                        Some(&j) if mempool[j].nonce >= t.nonce => {}
                         _ => {
                             tail.insert(t.from.as_str(), i);
                         }
                     }
                 }
                 tail.values()
-                    .map(|&i| (i, Self::fee_rate(&self.mempool[i])))
+                    .map(|&i| (i, Self::fee_rate(&mempool[i])))
                     .min_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
             };
-            let (idx, rate) = match victim {
-                Some(v) => v,
-                None => return false,
-            };
+            let (idx, rate) = victim?;
             let bump = (rate.saturating_mul(RBF_MIN_FEE_BUMP_PERCENT) / 100).max(1);
             if new_rate < rate.saturating_add(bump) {
-                return false;
+                return None;
             }
-            let removed = self.mempool.remove(idx);
-            self.mempool_timestamps.remove(&removed.txid);
-            println!(
-                "[mempool] Evicted tx {} (fee rate {}) for a higher-paying tx ({})",
-                removed.txid, rate, new_rate
-            );
+            gone.insert(idx);
+            plan.push(idx);
+            len -= 1;
+            bytes = bytes.saturating_sub(Self::tx_size_bytes(&mempool[idx]));
         }
-        self.mempool.len() < MEMPOOL_MAX_TXS
-            && self.mempool_size_bytes() + tx_size <= MAX_MEMPOOL_SIZE_BYTES
+        if len < max_txs && bytes.saturating_add(tx_size) <= max_bytes {
+            Some(plan)
+        } else {
+            None
+        }
     }
 
     pub fn evict_lowest_fee_transactions(&mut self, needed_space: usize) {
@@ -1417,6 +1465,22 @@ impl Blockchain {
         // that the new block made unusable are dropped now.
         self.prune_mempool_after_block();
         Ok(nonce)
+    }
+
+    /// The `nbits` that `blocks[height]` must carry, from the blocks BEFORE it
+    /// only (its own timestamp is not used). `None` for the genesis block and
+    /// for a height that is not in `blocks`. This is the rule `validate_chain`
+    /// applies to every historical block.
+    pub fn expected_nbits_at(blocks: &[Block], height: usize) -> Option<u32> {
+        if height == 0 || height >= blocks.len() {
+            return None;
+        }
+        let parent = &blocks[height - 1];
+        Some(Blockchain::nbits_after_view(
+            parent.index,
+            parent.nbits,
+            &|h| blocks.get(h as usize).map(|b| b.timestamp),
+        ))
     }
 
     /// The `nbits` the block after `tip` must carry, computed from a VIEW of a

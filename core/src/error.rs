@@ -52,6 +52,11 @@ pub enum ConsensusError {
     CommitNotFound,
     /// The commit pool is full.
     CommitPoolFull,
+    /// The ready queue is full (too many transactions, too many bytes, or too
+    /// many from one sender).
+    ReadyPoolFull,
+    /// The same transaction is already waiting in the ready queue.
+    DuplicateTransaction,
     /// The reveal came before `MIN_COMMIT_DELAY` blocks passed.
     RevealTooEarly,
     /// The reveal came after `MAX_COMMIT_EXPIRY` blocks.
@@ -94,6 +99,10 @@ impl fmt::Display for ConsensusError {
             ConsensusError::CommitDuplicate => write!(f, "commitment already in the pool"),
             ConsensusError::CommitNotFound => write!(f, "no matching commitment"),
             ConsensusError::CommitPoolFull => write!(f, "commit pool is full"),
+            ConsensusError::ReadyPoolFull => write!(f, "ready queue is full"),
+            ConsensusError::DuplicateTransaction => {
+                write!(f, "transaction is already in the ready queue")
+            }
             ConsensusError::RevealTooEarly => write!(f, "reveal came before the minimum delay"),
             ConsensusError::CommitExpired => write!(f, "commitment expired"),
         }

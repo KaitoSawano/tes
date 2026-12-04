@@ -21,6 +21,7 @@ pub mod banman;
 pub mod dns_seed;
 pub mod framing;
 pub mod handshake;
+pub mod header_tree;
 pub mod inv;
 pub mod message;
 pub mod network;

@@ -60,6 +60,13 @@ const READ_CHUNK: usize = 64 * 1024;
 /// a single busy peer cannot starve the other connections.
 const MAX_READ_PER_PASS: usize = 4 * 1024 * 1024;
 
+/// Upper bound for the bytes received but not yet parsed, summed over ALL
+/// connections. One frame is at most `MAX_PAYLOAD_LEN` (32 MiB, and only for
+/// `block`; every other command has a far smaller limit), so without a total a
+/// full set of peers could each hold a large unfinished frame. When the total
+/// is crossed, the connection with the most unparsed bytes is dropped.
+const MAX_TOTAL_READ_BUFFER: usize = 512 * 1024 * 1024;
+
 /// FIX (sync stall): minimum time between two automatic `getheaders`
 /// requests to the same peer while the header chain is still empty. It used
 /// to be re-sent on every 500 ms tick, so the peer answered the same
@@ -179,7 +186,9 @@ pub struct Network {
     anchors: Vec<Anchor>,
     block_relay_peers: Vec<SocketAddr>,
     sync_state: SyncState,
-    header_chain: Vec<Block>,
+    /// Every validated header, as a tree. The branch the downloader follows is
+    /// its best CONNECTED path (see `header_tree`).
+    header_tree: crate::p2p::header_tree::HeaderTree,
     /// Adaptive stalling timeout. Doubled on each stall,
     /// halved back to the base value whenever a block is accepted.
     stalling_timeout: Duration,
@@ -250,7 +259,7 @@ impl Network {
             anchors,
             block_relay_peers: Vec::new(),
             sync_state: SyncState::new(),
-            header_chain: Vec::new(),
+            header_tree: crate::p2p::header_tree::HeaderTree::new(),
             stalling_timeout: BASE_BLOCK_STALLING_TIMEOUT,
             headers_requested_at: HashMap::new(),
             added_nodes: addnode::new_list(),
@@ -557,7 +566,7 @@ impl Network {
         // sync as soon as it connects, instead of waiting for the first
         // `inv` message and then trying to apply a block whose parent
         // it does not have yet.
-        if self.header_chain.is_empty() {
+        if self.header_tree.path_is_empty() {
             let connected: Vec<u64> = self
                 .peer_manager
                 .all_peers()
@@ -601,10 +610,18 @@ impl Network {
         let chain = self.chain.read().await;
         let (window_start, window_end) = self.sync_state.download_window(&chain);
         let current_height = chain.height();
+        let our_work = chain.chain.last().map(|b| b.chainwork).unwrap_or(0);
         drop(chain);
 
         if window_start >= window_end {
             return;
+        }
+
+        // Follow the header branch only when it has more cumulative work than
+        // our own chain; a lighter branch is never downloaded.
+        match self.header_tree.path_tip() {
+            Some(tip) if tip.chainwork > our_work => {}
+            _ => return,
         }
 
         let connected_peers: Vec<u64> = self
@@ -691,13 +708,10 @@ impl Network {
         }
     }
 
-    /// FIX (sync stall): `header_chain` is kept sorted by index with one
-    /// header per height, so a binary search replaces the linear scan.
+    /// FIX (sync stall): the best branch is a path with one header per height,
+    /// so the position follows from the height (no scan).
     fn header_ref_at_height(&self, height: u64) -> Option<&Block> {
-        self.header_chain
-            .binary_search_by(|b| b.index.cmp(&height))
-            .ok()
-            .map(|i| &self.header_chain[i])
+        self.header_tree.path_at_height(height)
     }
 
     #[allow(dead_code)]
@@ -1046,6 +1060,20 @@ impl Network {
                 if let Some(peer) = self.peer_manager.get_mut(id) {
                     peer.last_recv = Instant::now();
                 }
+                let buffered: usize = self.connections.values().map(|c| c.read_buf.len()).sum();
+                if buffered > MAX_TOTAL_READ_BUFFER {
+                    let worst = self
+                        .connections
+                        .iter()
+                        .max_by_key(|(_, c)| c.read_buf.len())
+                        .map(|(conn_id, _)| *conn_id);
+                    if let Some(worst) = worst {
+                        self.disconnect(worst, "global receive buffer limit").await;
+                        if worst == id {
+                            return;
+                        }
+                    }
+                }
                 self.drain_read_buffer(id).await;
             }
             Ok(_) => {}
@@ -1104,8 +1132,15 @@ impl Network {
                 let expected_magic = crate::consensus::spec::current_network().magic();
                 let magic_ok = conn.read_buf[0..4] == expected_magic;
                 // An oversized length is left to `read_message`, which rejects it.
+                // The limit of the command in the header is applied the same way:
+                // a frame that is too large for its command is not waited for,
+                // `read_message` refuses it at once.
+                let command_limit = crate::p2p::framing::max_payload_for(
+                    &crate::p2p::framing::command_of_header(&conn.read_buf[..HEADER_LEN]),
+                );
                 if magic_ok
                     && declared_len <= MAX_PAYLOAD_LEN
+                    && declared_len <= command_limit
                     && conn.read_buf.len() < HEADER_LEN + declared_len
                 {
                     return;
@@ -1495,9 +1530,9 @@ impl Network {
                 .find(|b| b.index + 1 == first.index && b.hash == first.previous_hash)
                 .cloned()
                 .or_else(|| {
-                    self.header_chain
-                        .iter()
-                        .find(|b| b.index + 1 == first.index && b.hash == first.previous_hash)
+                    self.header_tree
+                        .get(&first.previous_hash)
+                        .filter(|b| b.index + 1 == first.index)
                         .cloned()
                 })
         };
@@ -1539,28 +1574,28 @@ impl Network {
         if !verifiable {
             last_index = last_index.min(our_height + MAX_HEADERS_RESULTS);
         }
-        if self.header_chain.len() > MAX_HEADER_CHAIN {
+        if self.header_tree.len() > MAX_HEADER_CHAIN {
             return;
         }
         self.sync_state.best_known_height = self.sync_state.best_known_height.max(last_index);
 
-        // FIX (sync stall): count only the headers that are really new and
-        // look them up in a hash set instead of scanning the whole header
-        // chain for every header (quadratic).
-        let mut known_hashes: HashSet<String> =
-            self.header_chain.iter().map(|b| b.hash.clone()).collect();
+        // FIX (sync stall): count only the headers that are really new (a hash
+        // lookup, not a scan of the whole header chain per header).
         let mut added = 0usize;
         for h in headers {
-            if known_hashes.insert(h.hash.clone()) {
-                self.header_chain.push(h);
+            if self.header_tree.insert(h) {
                 added += 1;
             }
         }
 
-        // For two headers at the same height keep the one with more work.
-        self.header_chain
-            .sort_by(|a, b| a.index.cmp(&b.index).then(b.chainwork.cmp(&a.chainwork)));
-        self.header_chain.dedup_by_key(|b| b.index);
+        // Branches stay separate in the tree. The branch the downloader follows
+        // is the one whose TIP has the most cumulative chainwork, as a path in
+        // which every header is the child of the previous one. (The earlier
+        // "one header per height, most work wins" rule mixed headers of
+        // different branches into a sequence that did not connect.)
+        if added > 0 {
+            self.header_tree.refresh_best();
+        }
 
         // FIX (sync stall): stay quiet when the peer only repeated headers
         // we already have.
@@ -1828,7 +1863,7 @@ impl Network {
         // Include the header chain in the locator so that the peer can
         // continue from the last header we already have, instead of
         // restarting from the genesis block on every batch.
-        if let Some(last_header) = self.header_chain.last() {
+        if let Some(last_header) = self.header_tree.path_tip() {
             if !locator.locator_hashes.contains(&last_header.hash) {
                 locator.locator_hashes.insert(0, last_header.hash.clone());
             }

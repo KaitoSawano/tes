@@ -1634,12 +1634,18 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
             ));
         }
 
-        if cur_nbits != chain.nbits {
+        // The difficulty a block must carry follows from ITS OWN history: the
+        // parent's nbits, the retarget at a window boundary, the restart at the
+        // Xephash activation. (`chain.nbits` is the difficulty of the NEXT
+        // block, so it is only right for the tip; comparing it with every
+        // historical block rejected any chain that had passed a retarget.)
+        let expected_nbits = Blockchain::expected_nbits_at(&chain.chain, i).unwrap_or(cur_nbits);
+        if cur_nbits != expected_nbits {
             return Err(ValidationError::new(
                 "E033",
                 format!(
-                    "nbits of block {:#010x} does not match chain nbits {:#010x}",
-                    cur_nbits, chain.nbits
+                    "nbits of block {} is {:#010x} but its history requires {:#010x}",
+                    cur_index, cur_nbits, expected_nbits
                 ),
             ));
         }
@@ -1657,6 +1663,26 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
                 ),
             ));
         }
+    }
+
+    // The difficulty stored for the NEXT block must follow from the tip.
+    let expected_next = {
+        let blocks = &chain.chain;
+        match blocks.last() {
+            Some(tip) => Blockchain::nbits_after_view(tip.index, tip.nbits, &|h| {
+                blocks.get(h as usize).map(|b| b.timestamp)
+            }),
+            None => chain.nbits,
+        }
+    };
+    if chain.nbits != expected_next {
+        return Err(ValidationError::new(
+            "E033",
+            format!(
+                "difficulty for the next block is {:#010x} but the chain requires {:#010x}",
+                chain.nbits, expected_next
+            ),
+        ));
     }
 
     Ok(())

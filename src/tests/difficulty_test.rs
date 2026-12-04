@@ -348,3 +348,125 @@ fn nbits_after_a_boundary_follow_the_branch_that_is_asked_about() {
     let none = |_h: u64| -> Option<u128> { None };
     assert_eq!(Blockchain::nbits_after_view(tip, start, &none), start);
 }
+
+// ---- historical difficulty (validate_chain) ----
+
+/// A header-only chain whose every block carries the difficulty its history
+/// requires (as an honest miner would have used), with blocks twice as fast as
+/// intended so that every retarget makes the target smaller.
+fn honest_chain_over_retargets(tip: u64) -> Vec<xepay::block::Block> {
+    let base = Blockchain::new();
+    let mut blocks = vec![base.chain[0].clone()];
+    let genesis = base.chain[0].clone();
+    let act = rules::xephash_activation_height();
+    let t0: u128 = 1_700_000_000_000;
+    for i in 1..=tip {
+        let mut b = genesis.clone();
+        b.index = i;
+        b.transactions.clear();
+        b.timestamp = t0 + i as u128 * 7_500;
+        b.nbits = if i == act {
+            rules::xephash_start_nbits()
+        } else {
+            // Computed from the blocks before this one only.
+            blocks.push(b.clone());
+            let n = Blockchain::expected_nbits_at(&blocks, i as usize).unwrap();
+            blocks.pop();
+            n
+        };
+        blocks.push(b);
+    }
+    blocks
+}
+
+#[test]
+#[serial]
+fn a_chain_across_several_retargets_has_a_valid_difficulty_at_every_height() {
+    if spec::current_network() == spec::Network::Regtest {
+        return; // regtest never retargets
+    }
+    with_temp_datadir(|| {
+        let act = rules::xephash_activation_height();
+        let i = spec::RETARGET_INTERVAL_BLOCKS;
+        let tip = act + 3 * i + 5;
+        let blocks = honest_chain_over_retargets(tip);
+
+        // Every historical block meets the rule of ITS OWN history.
+        for h in 1..blocks.len() {
+            assert_eq!(
+                Blockchain::expected_nbits_at(&blocks, h),
+                Some(blocks[h].nbits),
+                "height {}",
+                h
+            );
+        }
+        // The difficulty really changed on the way (three retargets), so the
+        // old rule "every block equals the tip's next difficulty" cannot hold.
+        let mut distinct: Vec<u32> = blocks.iter().skip(act as usize).map(|b| b.nbits).collect();
+        distinct.dedup();
+        assert!(
+            distinct.len() >= 4,
+            "expected several retargets: {:?}",
+            distinct
+        );
+        let last = blocks.last().unwrap();
+        let next = Blockchain::nbits_after_view(last.index, last.nbits, &|h| {
+            blocks.get(h as usize).map(|b| b.timestamp)
+        });
+        assert!(
+            blocks.iter().skip(act as usize).any(|b| b.nbits != next),
+            "an old block has a different nbits than the next block"
+        );
+        // The genesis block and heights outside the chain have no expectation.
+        assert_eq!(Blockchain::expected_nbits_at(&blocks, 0), None);
+        assert_eq!(Blockchain::expected_nbits_at(&blocks, blocks.len()), None);
+    });
+}
+
+#[test]
+#[serial]
+fn a_historical_block_with_the_wrong_nbits_is_detected() {
+    if spec::current_network() == spec::Network::Regtest {
+        return;
+    }
+    with_temp_datadir(|| {
+        let act = rules::xephash_activation_height();
+        let i = spec::RETARGET_INTERVAL_BLOCKS;
+        let mut blocks = honest_chain_over_retargets(act + 2 * i + 5);
+        // A block after the first retarget that still carries the old difficulty.
+        let bad = (act + i + 3) as usize;
+        let honest = blocks[bad].nbits;
+        blocks[bad].nbits = rules::xephash_start_nbits();
+        assert_ne!(honest, blocks[bad].nbits);
+        assert_ne!(
+            Blockchain::expected_nbits_at(&blocks, bad),
+            Some(blocks[bad].nbits)
+        );
+        // The error does not spread: the block after it follows ITS parent's nbits.
+        assert_eq!(
+            Blockchain::expected_nbits_at(&blocks, bad + 1),
+            Some(rules::xephash_start_nbits())
+        );
+    });
+}
+
+#[test]
+#[serial]
+fn the_difficulty_for_the_next_block_follows_the_tip() {
+    if spec::current_network() == spec::Network::Regtest {
+        return;
+    }
+    with_temp_datadir(|| {
+        let act = rules::xephash_activation_height();
+        let i = spec::RETARGET_INTERVAL_BLOCKS;
+        let blocks = honest_chain_over_retargets(act + i);
+        let mut chain = Blockchain::new();
+        chain.chain = blocks;
+        chain.adjust_difficulty();
+        // Tip = last block of the window: the next block is retargeted.
+        let tip = chain.chain.last().unwrap();
+        assert_ne!(chain.nbits, tip.nbits);
+        let r = target_ratio(tip.nbits, chain.nbits);
+        assert!((r - 0.5).abs() < 0.01, "target should halve, got {}", r);
+    });
+}

@@ -7,6 +7,17 @@ which the node creates at start, or `rpcuser` / `rpcpassword` (HTTP Basic) from
 working when a password is set. The RPC port accepts local connections only. Every method below is available through
 the `xepay` command line client (`xepay help`).
 
+Limits of the RPC server (they protect the node, no method or response changes):
+
+- At most 64 connections are served at the same time (`rpcmaxconnections=`, 1 to 1024).
+  Further connections get HTTP 503 and are closed.
+- The request head (request line and headers) must arrive within 10 seconds and is limited to
+  8 KiB per line, 16 KiB in total and 64 headers; the body must arrive within 30 seconds and is
+  limited to 32 MiB.
+- A malformed head, a duplicated `Authorization` or `Content-Length` header, a `Content-Length`
+  that is not a plain number and `Transfer-Encoding` are answered with HTTP 400.
+  The login is checked before any method runs.
+
 ## Blockchain
 
 - `getinfo`: general node information.

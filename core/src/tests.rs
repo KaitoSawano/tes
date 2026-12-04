@@ -12,7 +12,10 @@ use crate::consensus::{
     validate_and_apply_block, validate_and_apply_tx, BlockContext, BlockSummary, ChainTip,
 };
 use crate::error::{BlockError, ConsensusError, WalletError};
-use crate::mempool::{CommitTx, MempoolCommitPool, MAX_COMMIT_EXPIRY, MIN_COMMIT_DELAY};
+use crate::mempool::{
+    CommitTx, MempoolCommitPool, MAX_COMMIT_EXPIRY, MAX_READY_AGE, MAX_READY_PER_SENDER,
+    MIN_COMMIT_DELAY,
+};
 use crate::params::{ConsensusParams, BLOCK_VERSION};
 use crate::scheme::{self, ALGO_ED25519, ALGO_FALCON_512};
 use crate::state::State;
@@ -1115,4 +1118,137 @@ fn reveal_of_an_invalid_transaction_is_not_accepted() {
         Err(ConsensusError::WrongChainId)
     );
     assert_eq!(pool.ready_count(), 0); // nothing invalid enters the ready list
+}
+
+// ------------------------------------------------- ready queue (mempool)
+
+/// Commit `tx` at height 1 and reveal it at the first allowed height.
+fn commit_and_reveal(
+    pool: &mut MempoolCommitPool,
+    state: &State,
+    params: &ConsensusParams,
+    tx: &Transaction,
+    salt: u8,
+) -> Result<Hash32, ConsensusError> {
+    let salt = [salt; 32];
+    pool.submit_commit(&CommitTx::new(tx, &salt).unwrap(), 1)
+        .unwrap();
+    pool.reveal(state, params, tx.clone(), &salt, 1 + MIN_COMMIT_DELAY)
+}
+
+#[test]
+fn two_ready_transactions_with_the_same_sender_and_nonce_are_not_both_accepted() {
+    let params = ConsensusParams::regtest();
+    let w = wallet(5);
+    let state = funded(&w, 1_000_000);
+    // Both are valid on their own against `state`: same account, nonce 0.
+    let a = w
+        .create_transaction(&acct(&state, &w), other_addr(9), 500, 1, params.chain_id)
+        .unwrap();
+    let b = w
+        .create_transaction(&acct(&state, &w), other_addr(8), 700, 1, params.chain_id)
+        .unwrap();
+    assert_ne!(a.txid(), b.txid());
+
+    let mut pool = MempoolCommitPool::new();
+    commit_and_reveal(&mut pool, &state, &params, &a, 1).unwrap();
+    // The second one conflicts: the account nonce is already used by `a`.
+    assert_eq!(
+        commit_and_reveal(&mut pool, &state, &params, &b, 2),
+        Err(ConsensusError::BadNonce {
+            expected: 1,
+            got: 0
+        })
+    );
+    // The refused reveal changed nothing: one ready transaction, and the
+    // commitment of `b` is still pending until it expires.
+    assert_eq!(pool.ready_count(), 1);
+    assert_eq!(pool.pending_commits(), 1);
+    assert_eq!(pool.drain_ready(10), vec![a]);
+}
+
+#[test]
+fn the_same_transaction_cannot_enter_the_ready_queue_twice() {
+    let params = ConsensusParams::regtest();
+    let w = wallet(5);
+    let state = funded(&w, 1_000_000);
+    let tx = sample_tx(&w, &state, &params);
+    let mut pool = MempoolCommitPool::new();
+    commit_and_reveal(&mut pool, &state, &params, &tx, 1).unwrap();
+    // Committed again under another salt: a different commitment, same txid.
+    assert_eq!(
+        commit_and_reveal(&mut pool, &state, &params, &tx, 2),
+        Err(ConsensusError::DuplicateTransaction)
+    );
+    assert_eq!(pool.ready_count(), 1);
+    assert_eq!(pool.pending_commits(), 1); // the refused commitment stays
+}
+
+#[test]
+fn a_correct_follow_up_of_the_same_sender_is_accepted_and_the_queue_is_bounded() {
+    let params = ConsensusParams::regtest();
+    let mut w = wallet(6);
+    let state = funded(&w, 1_000_000);
+    let mut next_state = state.clone(); // the state after the transactions queued so far
+    let mut pool = MempoolCommitPool::new();
+
+    for i in 0..MAX_READY_PER_SENDER {
+        let tx = w
+            .create_transaction(&acct(&next_state, &w), other_addr(9), 500, 1, params.chain_id)
+            .unwrap();
+        commit_and_reveal(&mut pool, &state, &params, &tx, i as u8)
+            .unwrap_or_else(|e| panic!("transaction {} was refused: {}", i, e));
+        validate_and_apply_tx(&mut next_state, &tx, &params, 1).unwrap();
+        let hash = acct(&next_state, &w).active_auth_hash;
+        w.sync_key_index(&hash, 200).unwrap();
+    }
+    assert_eq!(pool.ready_count(), MAX_READY_PER_SENDER);
+    assert!(pool.ready_bytes() > 0);
+
+    // One more from the same sender is refused: the per-sender limit.
+    let extra = w
+        .create_transaction(&acct(&next_state, &w), other_addr(9), 500, 1, params.chain_id)
+        .unwrap();
+    assert_eq!(
+        commit_and_reveal(&mut pool, &state, &params, &extra, 200),
+        Err(ConsensusError::ReadyPoolFull)
+    );
+    assert_eq!(pool.ready_count(), MAX_READY_PER_SENDER);
+
+    // Draining keeps the byte counter exact.
+    let drained = pool.drain_ready(MAX_READY_PER_SENDER);
+    assert_eq!(drained.len(), MAX_READY_PER_SENDER);
+    assert_eq!(pool.ready_count(), 0);
+    assert_eq!(pool.ready_bytes(), 0);
+}
+
+#[test]
+fn ready_transactions_expire_and_stale_ones_are_pruned() {
+    let params = ConsensusParams::regtest();
+    let w = wallet(7);
+    let state = funded(&w, 1_000_000);
+    let tx = sample_tx(&w, &state, &params);
+    let mut pool = MempoolCommitPool::new();
+    commit_and_reveal(&mut pool, &state, &params, &tx, 1).unwrap();
+    let revealed_at = 1 + MIN_COMMIT_DELAY;
+
+    // Still valid on the unchanged state: nothing to prune.
+    assert_eq!(pool.prune_ready(&state, &params, revealed_at), 0);
+    assert_eq!(pool.ready_count(), 1);
+
+    // The chain moved on: `tx` is now part of the state (its nonce is used).
+    let mut moved = state.clone();
+    validate_and_apply_tx(&mut moved, &tx, &params, revealed_at).unwrap();
+    assert_eq!(pool.prune_ready(&moved, &params, revealed_at + 1), 1);
+    assert_eq!(pool.ready_count(), 0);
+    assert_eq!(pool.ready_bytes(), 0);
+
+    // Age: an unmined transaction is dropped by `purge_expired`.
+    let tx2 = sample_tx(&w, &state, &params);
+    commit_and_reveal(&mut pool, &state, &params, &tx2, 2).unwrap();
+    pool.purge_expired(revealed_at + MAX_READY_AGE); // exactly at the limit: kept
+    assert_eq!(pool.ready_count(), 1);
+    pool.purge_expired(revealed_at + MAX_READY_AGE + 1);
+    assert_eq!(pool.ready_count(), 0);
+    assert_eq!(pool.ready_bytes(), 0);
 }

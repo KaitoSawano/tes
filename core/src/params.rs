@@ -54,6 +54,15 @@ impl ConsensusParams {
     }
 
     /// Block reward at `height` (halves every `halving_interval` blocks).
+    ///
+    /// Supply note (design decision, not decided here): this crate has NO
+    /// explicit maximum supply. The halving schedule bounds the total reward
+    /// mathematically (about `2 * initial_reward * halving_interval`), and
+    /// every credit uses checked arithmetic (`State::total_supply` is a
+    /// checked `u128` sum), but no rule rejects a block for passing a cap.
+    /// The node (`xepay`, `validation.rs`) enforces `MAX_SUPPLY_XEPC` itself and
+    /// does not use this crate. A cap here needs a value chosen by the owner
+    /// (and a matching consensus rule), so none is invented.
     pub fn block_reward(&self, height: u64) -> u128 {
         // Number of halvings so far; a zero interval gives the largest value => reward 0.
         let halvings = height

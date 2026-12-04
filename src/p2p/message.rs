@@ -8,8 +8,11 @@
 //! lengths use a varint encoding, and hashes are encoded as 32 raw bytes.
 
 use crate::block::Block;
+use crate::consensus::{rules, spec};
 use crate::transaction::Transaction;
+use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 // Hard fork to Ed25519 + key rotation: peers that speak version 1 are refused in the handshake.
 pub const PROTOCOL_VERSION: u32 = 2;
@@ -264,6 +267,163 @@ fn read_netaddr(input: &mut &[u8]) -> Result<NetAddr, String> {
     Ok(NetAddr { services, ip, port })
 }
 
+// ---------------------------------------------------------------------------
+// Shape check for the JSON messages (`headers`, `block`)
+//
+// `serde_json` builds the whole value as it reads. Counting after
+// `from_slice` therefore comes too late: the memory is already spent. These
+// seeds walk the payload once, build NOTHING (every skipped value is
+// `IgnoredAny`, which allocates nothing) and fail as soon as a limit is
+// crossed. Only a payload that passes is then parsed into `Block`s.
+// The JSON recursion limit of `serde_json` (128) bounds the nesting.
+// ---------------------------------------------------------------------------
+
+/// A JSON array that is skipped, with at most `max` elements.
+struct SkipSeq {
+    max: usize,
+}
+
+impl<'de> DeserializeSeed<'de> for SkipSeq {
+    type Value = ();
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for SkipSeq {
+    type Value = ();
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "an array of at most {} items", self.max)
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        let mut n = 0usize;
+        while seq.next_element::<IgnoredAny>()?.is_some() {
+            n += 1;
+            if n > self.max {
+                return Err(de::Error::custom(format!("more than {} items", self.max)));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The `uncles` array: at most `max` elements, each a header-only block.
+struct UnclesShape {
+    max: usize,
+}
+
+impl<'de> DeserializeSeed<'de> for UnclesShape {
+    type Value = ();
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for UnclesShape {
+    type Value = ();
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "an array of at most {} header-only blocks", self.max)
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        let mut n = 0usize;
+        while seq
+            .next_element_seed(BlockShape {
+                max_txs: 0,
+                max_uncles: 0,
+            })?
+            .is_some()
+        {
+            n += 1;
+            if n > self.max {
+                return Err(de::Error::custom(format!("more than {} uncles", self.max)));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One block object: at most `max_txs` transactions and `max_uncles` uncles.
+/// Every other field is skipped.
+struct BlockShape {
+    max_txs: usize,
+    max_uncles: usize,
+}
+
+impl<'de> DeserializeSeed<'de> for BlockShape {
+    type Value = ();
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_map(self)
+    }
+}
+
+impl<'de> Visitor<'de> for BlockShape {
+    type Value = ();
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "a block object")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "transactions" => map.next_value_seed(SkipSeq { max: self.max_txs })?,
+                "uncles" => map.next_value_seed(UnclesShape {
+                    max: self.max_uncles,
+                })?,
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The `headers` array: at most `MAX_HEADERS_ITEMS` header-only blocks.
+struct HeadersShape;
+
+impl<'de> DeserializeSeed<'de> for HeadersShape {
+    type Value = ();
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for HeadersShape {
+    type Value = ();
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "an array of at most {} headers", MAX_HEADERS_ITEMS)
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        let mut n = 0usize;
+        while seq
+            .next_element_seed(BlockShape {
+                max_txs: 0,
+                max_uncles: 0,
+            })?
+            .is_some()
+        {
+            n += 1;
+            if n > MAX_HEADERS_ITEMS {
+                return Err(de::Error::custom(format!(
+                    "more than {} headers",
+                    MAX_HEADERS_ITEMS
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Walk `payload` once with `seed` (nothing is built) and require that nothing
+/// but whitespace follows the value.
+fn check_shape<S>(payload: &[u8], seed: S) -> Result<(), String>
+where
+    S: for<'de> DeserializeSeed<'de, Value = ()>,
+{
+    let mut de = serde_json::Deserializer::from_slice(payload);
+    seed.deserialize(&mut de).map_err(|e| e.to_string())?;
+    de.end().map_err(|e| e.to_string())
+}
+
 impl Message {
     pub fn serialize(&self) -> Vec<u8> {
         let mut out = Vec::new();
@@ -340,6 +500,17 @@ impl Message {
     }
 
     pub fn deserialize(command: &str, payload: &[u8]) -> Result<Self, String> {
+        // Each command has its own size limit (the framing layer applies it
+        // before the payload is buffered; this keeps the decoder safe on its own).
+        let limit = crate::p2p::framing::max_payload_for(command);
+        if payload.len() > limit {
+            return Err(format!(
+                "{}: payload of {} bytes exceeds the limit of {}",
+                command,
+                payload.len(),
+                limit
+            ));
+        }
         let mut input = payload;
         match command {
             "version" => {
@@ -440,6 +611,12 @@ impl Message {
                 // previous hash of each header matches the hash of the
                 // previous header exactly and the sequential check in the
                 // network layer never fails on a valid header chain.
+                //
+                // The SHAPE is checked first, without building any object: the
+                // number of headers, and that no header carries transactions or
+                // uncles. Only a payload that passes is parsed into blocks, so
+                // nothing large is allocated for a message that is refused.
+                check_shape(payload, HeadersShape).map_err(|e| format!("headers: {}", e))?;
                 let headers: Vec<Block> =
                     serde_json::from_slice(payload).map_err(|e| format!("headers: {}", e))?;
                 if headers.len() > MAX_HEADERS_ITEMS {
@@ -454,6 +631,13 @@ impl Message {
                 Ok(Message::Headers(headers))
             }
             "block" => {
+                // Shape first (see "headers"): bounded transaction and uncle
+                // counts, and uncles that are header-only.
+                let shape = BlockShape {
+                    max_txs: rules::MAX_TX_PER_BLOCK_CEILING,
+                    max_uncles: spec::UNCLE_REWARD_DIVISOR as usize,
+                };
+                check_shape(payload, shape).map_err(|e| format!("block: {}", e))?;
                 let b: Block =
                     serde_json::from_slice(payload).map_err(|e| format!("block: {}", e))?;
                 Ok(Message::Block(Box::new(b)))

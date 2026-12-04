@@ -20,9 +20,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, RwLock};
 
 pub const DEFAULT_RPC_ADDR: &str = "127.0.0.1:7554";
@@ -63,6 +63,220 @@ impl RpcResponse {
 
 /// Largest accepted RPC request body (bytes).
 const MAX_RPC_BODY: usize = 32 * 1024 * 1024;
+
+/// Time a client has to send the whole request head (request line and
+/// headers). A client that is slower is disconnected, so a connection that
+/// sends one byte at a time cannot hold a thread.
+const RPC_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+/// Time a client has to send the request body once the head was accepted.
+const RPC_BODY_TIMEOUT: Duration = Duration::from_secs(30);
+/// Time the node waits for a client to take the response.
+const RPC_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Longest accepted line of the request head (bytes, line end included).
+pub const MAX_HTTP_LINE: usize = 8 * 1024;
+/// Largest accepted request head in total (bytes).
+pub const MAX_HTTP_HEAD: usize = 16 * 1024;
+/// Largest accepted number of header lines.
+pub const MAX_HTTP_HEADERS: usize = 64;
+
+/// Why a request head was refused.
+#[derive(Debug)]
+pub enum HeadError {
+    /// The connection failed or timed out while the head was read.
+    Io(std::io::Error),
+    /// The head is malformed or too large (answered with HTTP 400).
+    Bad(&'static str),
+}
+
+impl From<std::io::Error> for HeadError {
+    fn from(e: std::io::Error) -> Self {
+        HeadError::Io(e)
+    }
+}
+
+/// The two header values of a request that the RPC server acts on.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RequestHead {
+    /// Value of the `Authorization` header (empty if there is none).
+    pub authorization: String,
+    /// Value of the `Content-Length` header (0 if there is none).
+    pub content_length: usize,
+}
+
+/// Read one line of the request head into `line` (without its `\r\n`) and
+/// return how many bytes were consumed. At most `MAX_HTTP_LINE` bytes are
+/// read, so a client that never sends a line end cannot make the node buffer
+/// without bound.
+fn read_head_line<R: BufRead>(r: &mut R, line: &mut Vec<u8>) -> Result<usize, HeadError> {
+    line.clear();
+    let n = r
+        .by_ref()
+        .take(MAX_HTTP_LINE as u64 + 1)
+        .read_until(b'\n', line)?;
+    if n == 0 {
+        return Err(HeadError::Io(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "connection closed before the end of the request head",
+        )));
+    }
+    if n > MAX_HTTP_LINE {
+        return Err(HeadError::Bad("HTTP header line too long"));
+    }
+    // Only CRLF ends a line: a bare LF or an unterminated line is refused, so
+    // that this server and a proxy in front of it cannot read one request
+    // differently.
+    if !line.ends_with(b"\r\n") {
+        return Err(HeadError::Bad("malformed HTTP header"));
+    }
+    line.truncate(line.len() - 2);
+    // No control characters (NUL, a stray CR or LF) inside a line.
+    if line.iter().any(|&b| (b < 0x20 && b != b'\t') || b == 0x7f) {
+        return Err(HeadError::Bad("malformed HTTP header"));
+    }
+    Ok(n)
+}
+
+/// A header field name is an HTTP token (RFC 9110, section 5.6.2).
+fn is_token(name: &[u8]) -> bool {
+    !name.is_empty()
+        && name
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+}
+
+/// Read and check the request line and the headers.
+///
+/// The head is limited in line length, in total size and in the number of
+/// headers. Malformed lines, a duplicated `Authorization` or `Content-Length`,
+/// a `Content-Length` that is not a plain number, and `Transfer-Encoding`
+/// (which this server does not implement) are refused: a request that can be
+/// read in more than one way is never acted on.
+pub fn read_request_head<R: BufRead>(r: &mut R) -> Result<RequestHead, HeadError> {
+    let mut line: Vec<u8> = Vec::with_capacity(256);
+
+    // Request line: `METHOD TARGET HTTP/1.x`. The method and target are not
+    // used (the body is the call), but the line must have this shape.
+    let mut total = read_head_line(r, &mut line)?;
+    {
+        let parts: Vec<&[u8]> = line.split(|&b| b == b' ').collect();
+        let ok = parts.len() == 3
+            && parts[0].len() <= 16
+            && is_token(parts[0])
+            && !parts[1].is_empty()
+            && (parts[2] == b"HTTP/1.1" || parts[2] == b"HTTP/1.0");
+        if !ok {
+            return Err(HeadError::Bad("malformed HTTP request line"));
+        }
+    }
+
+    let mut authorization: Option<String> = None;
+    let mut content_length: Option<usize> = None;
+    let mut count = 0usize;
+    loop {
+        total = total.saturating_add(read_head_line(r, &mut line)?);
+        if total > MAX_HTTP_HEAD {
+            return Err(HeadError::Bad("HTTP header too large"));
+        }
+        if line.is_empty() {
+            break; // the empty line ends the head
+        }
+        count += 1;
+        if count > MAX_HTTP_HEADERS {
+            return Err(HeadError::Bad("too many HTTP headers"));
+        }
+        let colon = match line.iter().position(|&b| b == b':') {
+            Some(i) => i,
+            None => return Err(HeadError::Bad("malformed HTTP header")),
+        };
+        let (name, rest) = line.split_at(colon);
+        // A name with a space in front of the colon, or a line that starts
+        // with a space (an obsolete folded line), is not a token.
+        if !is_token(name) {
+            return Err(HeadError::Bad("malformed HTTP header"));
+        }
+        let value = match std::str::from_utf8(&rest[1..]) {
+            Ok(v) => v.trim_matches([' ', '\t']),
+            Err(_) => return Err(HeadError::Bad("malformed HTTP header")),
+        };
+        if name.eq_ignore_ascii_case(b"authorization") {
+            if authorization.is_some() {
+                return Err(HeadError::Bad("duplicate Authorization header"));
+            }
+            authorization = Some(value.to_string());
+        } else if name.eq_ignore_ascii_case(b"content-length") {
+            if content_length.is_some() {
+                return Err(HeadError::Bad("duplicate Content-Length header"));
+            }
+            // Digits only: no sign, no space, no hex, no empty value.
+            if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(HeadError::Bad("invalid Content-Length"));
+            }
+            match value.parse::<usize>() {
+                Ok(n) => content_length = Some(n),
+                Err(_) => return Err(HeadError::Bad("invalid Content-Length")),
+            }
+        } else if name.eq_ignore_ascii_case(b"transfer-encoding") {
+            return Err(HeadError::Bad("Transfer-Encoding is not supported"));
+        }
+    }
+    Ok(RequestHead {
+        authorization: authorization.unwrap_or_default(),
+        content_length: content_length.unwrap_or(0),
+    })
+}
+
+/// A client socket whose reads stop at a fixed point in time. The timeout is
+/// set again before every read, so a client that sends slowly does not extend
+/// it: the whole head (or body) has to arrive before `deadline`.
+struct DeadlineStream {
+    stream: TcpStream,
+    deadline: Instant,
+}
+
+impl Read for DeadlineStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "RPC request timed out",
+            ));
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        self.stream.read(buf)
+    }
+}
+
+/// One of the connection slots of the RPC server; the slot is free again when
+/// this value is dropped (also when the connection thread panics).
+pub struct ConnectionSlot(Arc<AtomicUsize>);
+
+impl ConnectionSlot {
+    /// Take a slot unless `max` connections are active already.
+    pub fn acquire(active: &Arc<AtomicUsize>, max: usize) -> Option<ConnectionSlot> {
+        let mut current = active.load(Ordering::Acquire);
+        loop {
+            if current >= max {
+                return None;
+            }
+            match active.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(ConnectionSlot(active.clone())),
+                Err(seen) => current = seen,
+            }
+        }
+    }
+}
+
+impl Drop for ConnectionSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 fn get_or_create_cookie() -> std::io::Result<String> {
     let path = datadir::cookie_path();
@@ -300,6 +514,10 @@ impl RpcState {
 pub struct RpcServer {
     state: Arc<RpcState>,
     rpc_addr: String,
+    /// Most connections served at the same time (`rpcmaxconnections`).
+    max_connections: usize,
+    /// Connections being served now.
+    active: Arc<AtomicUsize>,
 }
 
 impl RpcServer {
@@ -351,6 +569,10 @@ impl RpcServer {
         RpcServer {
             state,
             rpc_addr: cfg.rpc_addr.clone(),
+            max_connections: cfg
+                .rpc_max_connections
+                .clamp(1, crate::config::MAX_RPC_MAX_CONNECTIONS),
+            active: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -382,18 +604,40 @@ impl RpcServer {
 
             match listener.accept() {
                 Ok((stream, _)) => {
-                    let state = self.state.clone();
-                    std::thread::spawn(move || {
-                        let mut handler = RpcHandler { state };
-                        if let Err(e) = handler.handle(stream) {
-                            eprintln!("[rpc] connection error: {}", e);
+                    // One thread per connection, but never more than
+                    // `max_connections` at a time: the rest is turned away.
+                    let slot = match ConnectionSlot::acquire(&self.active, self.max_connections) {
+                        Some(slot) => slot,
+                        None => {
+                            reject_busy(stream);
+                            continue;
                         }
-                    });
+                    };
+                    let state = self.state.clone();
+                    let spawned = std::thread::Builder::new()
+                        .name("rpc-conn".to_string())
+                        .spawn(move || {
+                            let _slot = slot; // freed when the thread ends
+                            let mut handler = RpcHandler { state };
+                            if let Err(e) = handler.handle(stream) {
+                                eprintln!("[rpc] connection error: {}", e);
+                            }
+                        });
+                    // If no thread can be started the closure is dropped, which
+                    // closes the connection and frees the slot.
+                    if let Err(e) = spawned {
+                        eprintln!("[rpc] cannot start a connection thread: {}", e);
+                    }
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(50));
                 }
-                Err(e) => eprintln!("[rpc] accept failed: {}", e),
+                Err(e) => {
+                    eprintln!("[rpc] accept failed: {}", e);
+                    // A persistent failure (for example no free file
+                    // descriptors) must not turn this loop into a busy loop.
+                    std::thread::sleep(Duration::from_millis(50));
+                }
             }
         }
         Ok(())
@@ -406,29 +650,28 @@ struct RpcHandler {
 
 impl RpcHandler {
     fn handle(&mut self, stream: TcpStream) -> std::io::Result<()> {
-        let mut reader = BufReader::new(stream.try_clone()?);
-        let mut line = String::new();
+        // A socket from a non-blocking listener can be non-blocking itself on
+        // some platforms; the timeouts below need blocking reads and writes.
+        stream.set_nonblocking(false)?;
+        stream.set_write_timeout(Some(RPC_WRITE_TIMEOUT))?;
+        let mut reader = BufReader::new(DeadlineStream {
+            stream: stream.try_clone()?,
+            deadline: Instant::now() + RPC_HEAD_TIMEOUT,
+        });
 
-        let mut auth_header = String::new();
-        let mut content_length = 0;
-
-        loop {
-            line.clear();
-            reader.read_line(&mut line)?;
-            if line == "\r\n" || line.is_empty() {
-                break;
+        // The head is read under a time limit and size limits, and nothing
+        // is acted on before it was read completely and found well formed.
+        let head = match read_request_head(&mut reader) {
+            Ok(h) => h,
+            Err(HeadError::Io(e)) => return Err(e),
+            Err(HeadError::Bad(why)) => {
+                let resp = RpcResponse::err(why);
+                write_http_response(stream, 400, &resp)?;
+                return Ok(());
             }
-            if line.starts_with("Authorization:") {
-                auth_header = line.trim_start_matches("Authorization:").trim().to_string();
-            }
-            if line.starts_with("Content-Length:") {
-                content_length = line
-                    .trim_start_matches("Content-Length:")
-                    .trim()
-                    .parse()
-                    .unwrap_or(0);
-            }
-        }
+        };
+        let auth_header = head.authorization;
+        let content_length = head.content_length;
 
         // Both comparisons always run and take the same time for any input.
         let cookie_ok =
@@ -451,8 +694,20 @@ impl RpcHandler {
             return Ok(());
         }
 
-        let mut buf = vec![0; content_length];
-        reader.read_exact(&mut buf)?;
+        // The body gets its own time limit and is read as it arrives: memory
+        // is only used for bytes that were really received, not for the size
+        // that the client announced.
+        reader.get_mut().deadline = Instant::now() + RPC_BODY_TIMEOUT;
+        let mut buf = Vec::new();
+        let got = (&mut reader)
+            .take(content_length as u64)
+            .read_to_end(&mut buf)?;
+        if got != content_length {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "connection closed before the end of the request body",
+            ));
+        }
         let body = String::from_utf8_lossy(&buf);
 
         let req: RpcRequest = match serde_json::from_str(&body) {
@@ -2683,6 +2938,7 @@ fn write_http_response(
         200 => "OK",
         400 => "Bad Request",
         401 => "Unauthorized",
+        503 => "Service Unavailable",
         _ => "Internal Server Error",
     };
     let header = format!(
@@ -2693,4 +2949,13 @@ fn write_http_response(
     stream.write_all(body.as_bytes())?;
     stream.flush()?;
     Ok(())
+}
+
+/// Answer a connection that came in while all slots were taken, and close it.
+/// The reply is a few bytes into an empty socket buffer; the short write
+/// timeout makes sure that even a hostile client cannot stall the accept loop.
+fn reject_busy(stream: TcpStream) {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+    let _ = write_http_response(stream, 503, &RpcResponse::err("too many RPC connections"));
 }
