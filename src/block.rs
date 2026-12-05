@@ -453,7 +453,11 @@ impl Block {
 
         let block_work = Self::compute_work(nbits);
 
-        let chainwork = previous_chainwork.saturating_add(block_work);
+        // Same rule as `validation::rule_block_chainwork`: an overflow is an
+        // error, never a silently capped value.
+        let chainwork = previous_chainwork
+            .checked_add(block_work)
+            .ok_or_else(|| "cumulative chainwork overflows u128".to_string())?;
 
         let mut b = Block {
             nversion: rules::block_version_at(index),

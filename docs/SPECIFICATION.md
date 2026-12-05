@@ -31,7 +31,7 @@ is right and this document has a bug.
 | Eras with a non-zero reward | 185 (the last era pays 1 ALD per block); there is no limit on the number of eras, the reward reaches 0 by itself |
 | Total emission (exact, computed from the reward function) | 779,999,957.88 XEPC |
 | Genesis block reward | 15 XEPC (the genesis block is block 0 of era 0) |
-| Uncle rewards | none (the chain has no uncle blocks) |
+| Uncle rewards | part of the subsidy, not extra coins: `subsidy / 32` per uncle (at most 2 per block), paid out of the including block's subsidy (see section 6b) |
 | Fees | go to the miner of the block; they do not create coins |
 
 `reward(era) = floor(...floor(floor(15 XEPC * 9 / 10) * 9 / 10)...)`, applied `era` times.
@@ -114,7 +114,7 @@ A block that lost the race for a height (a stale block) can be included by a lat
 
 * An uncle is carried as a bare header (no transactions, no uncles of its own). The block header commits to the list with `uncles_hash`, which is part of the header hash.
 * An uncle must be a child of an ancestor of the including block, must not be a block of the chain itself, must use the difficulty of its height, must meet its proof of work, and must not have been included before.
-* **The uncle reward is taken out of the subsidy of the including block.** The including miner receives `subsidy - uncle rewards + fees`, each uncle miner receives `subsidy / 32`. A block therefore never creates more than its subsidy and the supply cap of 780,000,000 XEPC stays exact. Including an uncle costs the including miner 1/32 of the subsidy; there is no extra nephew bonus, because that would create money above the subsidy.
+* **The uncle reward is taken out of the subsidy of the including block.** The including miner receives `subsidy - uncle rewards + fees`, each uncle miner receives `subsidy / 32`. A block therefore never creates more than its subsidy, so the total supply can never exceed the schedule total (779,999,957.88 XEPC) and the cap of 780,000,000 XEPC is never reached by uncles. Including an uncle costs the including miner 1/32 of the subsidy; there is no extra nephew bonus, because that would create money above the subsidy.
 * Error codes: E070 (count / not allowed), E071 (commitment), E072 (distance), E073 (not bare), E074 (hash), E075 (proof of work), E076 (duplicate), E077 (not a child of an ancestor), E078 (on the chain / wrong difficulty), E079 (already included).
 
 ## 7. State root and public key registry

@@ -447,6 +447,39 @@ pub fn genesis_nbits() -> u32 {
     spec::current_network().genesis_nbits()
 }
 
+/// Why `Blockchain::prune_mempool_with_reasons` dropped a mempool entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PruneReason {
+    /// The transaction is in the block that was just connected.
+    AlreadyConfirmed,
+    /// Its nonce is below the account nonce: it was mined in an earlier block,
+    /// or another transaction with the same nonce was mined.
+    NonceAlreadyUsed,
+    /// A lower nonce of the sender is missing, so it can not be mined.
+    NonceGap,
+    /// The sender can not pay for it together with its earlier pending entries.
+    InsufficientBalance,
+    /// The nonce space of the sender is used up.
+    NonceExhausted,
+    /// An earlier entry of the same sender was dropped, so this one can not be
+    /// mined either (it needs that entry first).
+    FollowsDroppedTx,
+}
+
+impl PruneReason {
+    /// The word used in the log line `Removed txid=... reason=...`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PruneReason::AlreadyConfirmed => "already_confirmed",
+            PruneReason::NonceAlreadyUsed => "nonce_already_used",
+            PruneReason::NonceGap => "nonce_gap",
+            PruneReason::InsufficientBalance => "insufficient_balance",
+            PruneReason::NonceExhausted => "nonce_exhausted",
+            PruneReason::FollowsDroppedTx => "follows_dropped_tx",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Blockchain {
     pub chain: Vec<Block>,
@@ -530,6 +563,10 @@ impl Blockchain {
     /// `reward` are moved from the senders to the miner and were already counted.
     pub fn circulating_supply(&self) -> u64 {
         // Sum the subsidy (not `reward`, which also contains the fees) of every block.
+        // The saturation is deliberate and safe: the sum can only reach the
+        // limit of u64 if the subsidies were wrong, and then the result is far
+        // above MAX_SUPPLY, so every supply check rejects instead of seeing a
+        // value that is too small. (The real total is below 7.8e16 ALD.)
         self.chain
             .iter()
             .fold(0u64, |acc, b| acc.saturating_add(b.subsidy))
@@ -963,6 +1000,37 @@ impl Blockchain {
     /// sender (also of other users) stay. Without this step the unusable
     /// entries stayed in the mempool for days and were relayed to peers.
     pub fn prune_mempool_after_block(&mut self) {
+        let removed = self.prune_mempool_with_reasons();
+        if removed.is_empty() {
+            return;
+        }
+        // One line per entry with its id and the real reason (an entry that was
+        // MINED is not "unusable"; it used to be counted as such). The number of
+        // lines is bounded so a large cleanup does not flood the log.
+        const MAX_LOGGED: usize = 20;
+        for (txid, reason) in removed.iter().take(MAX_LOGGED) {
+            println!("[mempool] Removed txid={} reason={}", txid, reason.as_str());
+        }
+        if removed.len() > MAX_LOGGED {
+            println!("[mempool] ... and {} more", removed.len() - MAX_LOGGED);
+        }
+        let confirmed = removed
+            .iter()
+            .filter(|(_, r)| *r == PruneReason::AlreadyConfirmed)
+            .count();
+        println!(
+            "[mempool] Removed {} transaction(s) after a new block ({} confirmed in it, {} no longer usable)",
+            removed.len(),
+            confirmed,
+            removed.len() - confirmed
+        );
+    }
+
+    /// The cleanup behind `prune_mempool_after_block`: drops what the new tip
+    /// made unusable and returns `(txid, reason)` for every dropped entry, in
+    /// the order sender, nonce. The decision about which entries stay is the
+    /// same as before; only the reasons are new.
+    pub fn prune_mempool_with_reasons(&mut self) -> Vec<(String, PruneReason)> {
         let height = self.height(); // same height the mempool admission rule uses
         let mut by_sender: BTreeMap<String, Vec<Transaction>> = BTreeMap::new(); // pending transactions per sender
         for tx in self.mempool.iter() {
@@ -971,40 +1039,124 @@ impl Blockchain {
                 .or_default()
                 .push(tx.clone()); // group a copy by its sender
         }
+        // The transactions of the block that was just connected: an entry with a
+        // used nonce that is among them was confirmed by this very block.
+        let tip_txids: std::collections::HashSet<String> = self
+            .chain
+            .last()
+            .map(|b| b.transactions.iter().map(|t| t.txid.clone()).collect())
+            .unwrap_or_default();
         let mut keep: std::collections::HashSet<String> = std::collections::HashSet::new(); // txids that stay
+        let mut removed: Vec<(String, PruneReason)> = Vec::new(); // every other entry, with its reason
         for (sender, mut txs) in by_sender {
             txs.sort_by_key(|t| t.nonce); // a sender's transactions must be checked in nonce order
-            let mut expected = self.state.nonce_of(&sender); // next nonce the chain accepts from this sender
-            let mut budget = self.mature_balance_at(&sender, height) as u128; // what the sender can still spend
+            // A failed state read must not look like "nonce 0, balance 0": that
+            // would drop valid entries. When the account cannot be read the
+            // sender's entries are kept and checked again after the next block.
+            let account = match self.state.get_account(&sender) {
+                Ok(a) => a,
+                Err(e) => {
+                    println!("[mempool] cleanup skipped for {}: {}", sender, e);
+                    for tx in txs {
+                        keep.insert(tx.txid);
+                    }
+                    continue;
+                }
+            };
+            let mut expected = account.map(|a| a.nonce).unwrap_or(0); // next nonce the chain accepts from this sender
+            let mut budget = u128::from(self.mature_balance_at(&sender, height)); // what the sender can still spend
+            let mut stopped = false; // an earlier entry ended this sender's queue
             for tx in txs {
+                if stopped {
+                    removed.push((tx.txid, PruneReason::FollowsDroppedTx));
+                    continue; // needs an entry that is gone: it can never be mined
+                }
                 if tx.nonce < expected {
-                    continue; // nonce already used (mined or conflicting): drop only this entry
+                    // nonce already used (mined or conflicting): drop only this entry
+                    let reason = if tip_txids.contains(&tx.txid) {
+                        PruneReason::AlreadyConfirmed
+                    } else {
+                        PruneReason::NonceAlreadyUsed
+                    };
+                    removed.push((tx.txid, reason));
+                    continue;
                 }
                 if tx.nonce != expected {
-                    break; // a nonce gap: this and every later entry can never be mined
+                    // a nonce gap: this and every later entry can never be mined
+                    removed.push((tx.txid, PruneReason::NonceGap));
+                    stopped = true;
+                    continue;
                 }
-                let cost = tx.amount as u128 + tx.fee as u128; // amount plus fee leaves the balance
+                let cost = u128::from(tx.amount) + u128::from(tx.fee); // amount plus fee leaves the balance
                 if cost > budget {
-                    break; // not affordable: this and every later entry are dropped
+                    // not affordable: this and every later entry are dropped
+                    removed.push((tx.txid, PruneReason::InsufficientBalance));
+                    stopped = true;
+                    continue;
                 }
                 budget -= cost; // reserve the coins for this transaction
                 expected = match expected.checked_add(1) {
-                    Some(v) => v,  // the next transaction of this sender needs the next nonce
-                    None => break, // nonce space exhausted
+                    Some(v) => v, // the next transaction of this sender needs the next nonce
+                    None => {
+                        // nonce space exhausted
+                        removed.push((tx.txid, PruneReason::NonceExhausted));
+                        stopped = true;
+                        continue;
+                    }
                 };
                 keep.insert(tx.txid.clone()); // this transaction can still be mined
             }
         }
-        let before = self.mempool.len(); // size before the cleanup, for the log line
         self.mempool.retain(|t| keep.contains(&t.txid)); // drop everything that is not kept
         self.mempool_timestamps.retain(|id, _| keep.contains(id)); // keep the arrival-time map in sync
-        let removed = before - self.mempool.len(); // how many entries were dropped
-        if removed > 0 {
-            println!(
-                "[mempool] Removed {} unusable transaction(s) after a new block",
-                removed
-            );
+        removed
+    }
+
+    /// After a reorganization has SUCCEEDED: give the mempool its transactions
+    /// back. The transactions of the blocks that left the active chain
+    /// (`abandoned`) and the transactions that were pending are admitted again,
+    /// one by one and in that order, through the normal admission rules
+    /// (`add_transaction_checked`) against the NEW state. So:
+    ///
+    /// * a transaction that the new chain confirmed has a used nonce and is
+    ///   refused: it does not come back;
+    /// * consecutive nonces of one sender are admitted in order, with the
+    ///   pending balance counted;
+    /// * pending entries of every other user are not lost.
+    ///
+    /// It must only be called after the switch is done; a failed reorganization
+    /// leaves the mempool alone. Returns `(admitted, tried)`.
+    pub fn requeue_after_reorg(&mut self, abandoned: &[Block]) -> (usize, usize) {
+        let mut pending = std::mem::take(&mut self.mempool);
+        let stamps = std::mem::take(&mut self.mempool_timestamps);
+        // A sender's pending entries must be admitted in nonce order.
+        pending.sort_by_key(|t| t.nonce);
+        let mut candidates: Vec<Transaction> = Vec::new();
+        for block in abandoned {
+            for tx in &block.transactions {
+                if !validation::is_special_tx(tx) {
+                    candidates.push(tx.clone());
+                }
+            }
         }
+        candidates.extend(pending);
+        let tried = candidates.len();
+        let mut admitted = 0usize;
+        for tx in candidates {
+            let txid = tx.txid.clone();
+            if self.add_transaction_checked(tx).is_ok() {
+                admitted += 1;
+                // An entry that was pending keeps its arrival time.
+                if let Some(ts) = stamps.get(&txid) {
+                    self.mempool_timestamps.insert(txid, *ts);
+                }
+            }
+        }
+        println!(
+            "[mempool] After a reorganization {} of {} transaction(s) are in the mempool again",
+            admitted, tried
+        );
+        (admitted, tried)
     }
 
     /// Put back a mempool entry that was taken out for a replace-by-fee
@@ -1549,7 +1701,14 @@ impl Blockchain {
             (Some(l), Some(f)) => (l, f),
             _ => return tip_nbits, // history not available
         };
-        compute_retarget(tip_nbits, last.saturating_sub(first) as u64, timespan)
+        // The block timestamps never go back (`rule_block_timestamp_monotonic`),
+        // so the median-time-past at the end of the window is never below the one
+        // at its start. Should a view ever say otherwise, a negative span must
+        // not wrap into a huge unsigned one (that would read as "very slow
+        // blocks" and ease the difficulty by the maximum): it counts as no usable
+        // measurement and the difficulty stays.
+        let span = u64::try_from(last.saturating_sub(first)).unwrap_or(0);
+        compute_retarget(tip_nbits, span, timespan)
     }
 
     /// Recompute `self.nbits` purely from the chain (idempotent): correct

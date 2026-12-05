@@ -196,6 +196,12 @@ pub struct Network {
     /// FIX (sync stall): when the last `getheaders` was sent to each peer.
     /// Used to avoid sending the same request on every tick.
     headers_requested_at: HashMap<u64, Instant>,
+    /// Set when a headers batch was cut because the header tree was full: the
+    /// chain height at that moment. Peers have more headers than we hold, and
+    /// nothing asks for them again by itself, so `on_tick` resumes the header
+    /// sync once enough blocks were downloaded to free room (see
+    /// `resume_header_sync`).
+    headers_full_at: Option<u64>,
     /// Nodes added with `addnode add` (shared with the RPC server). The network
     /// loop keeps a connection open to each of them.
     added_nodes: AddedNodeList,
@@ -263,6 +269,7 @@ impl Network {
             header_tree: crate::p2p::header_tree::HeaderTree::new(),
             stalling_timeout: BASE_BLOCK_STALLING_TIMEOUT,
             headers_requested_at: HashMap::new(),
+            headers_full_at: None,
             added_nodes: addnode::new_list(),
             next_added_at: Instant::now() + Duration::from_secs(1),
         }
@@ -588,6 +595,7 @@ impl Network {
                 }
             }
         } else {
+            self.resume_header_sync().await;
             self.request_blocks_from_peers().await;
         }
 
@@ -601,6 +609,50 @@ impl Network {
         }
     }
 
+    /// After a headers batch was cut because the tree was full: once at least
+    /// one batch of blocks was downloaded since, the headers of those blocks are
+    /// not needed any more. Drop them and, when a whole batch fits again, ask
+    /// the peers for the headers that were left out.
+    async fn resume_header_sync(&mut self) {
+        let full_at = match self.headers_full_at {
+            Some(h) => h,
+            None => return,
+        };
+        let height = self.chain.read().await.height();
+        if height < full_at.saturating_add(MAX_HEADERS_RESULTS) {
+            return; // not enough room can have been freed yet
+        }
+        {
+            let chain = self.chain.read().await;
+            let in_chain = |h: u64, hash: &str| {
+                chain.chain.get(h as usize).is_some_and(|b| b.hash == hash)
+            };
+            self.header_tree.drop_chain_headers(&in_chain);
+        }
+        if self.header_tree.len() + MAX_HEADERS_RESULTS as usize > MAX_HEADER_CHAIN {
+            self.headers_full_at = Some(height); // look again later
+            return;
+        }
+        self.headers_full_at = None;
+        let connected: Vec<u64> = self
+            .peer_manager
+            .all_peers()
+            .iter()
+            .filter(|p| p.is_connected())
+            .filter(|p| self.connections.contains_key(&p.id))
+            .map(|p| p.id)
+            .collect();
+        for id in connected {
+            let due = match self.headers_requested_at.get(&id) {
+                Some(t) => t.elapsed() >= HEADERS_RETRY_INTERVAL,
+                None => true,
+            };
+            if due {
+                self.send_getheaders(id).await;
+            }
+        }
+    }
+
     /// Request blocks from all available peers based on the current download window.
     ///
     /// The block hash is taken from the local header chain, not from the
@@ -609,8 +661,20 @@ impl Network {
     /// nothing and synchronization would stall.
     async fn request_blocks_from_peers(&mut self) {
         let chain = self.chain.read().await;
-        let (window_start, window_end) = self.sync_state.download_window(&chain);
-        let current_height = chain.height();
+        let (mut window_start, mut window_end) = self.sync_state.download_window(&chain);
+        // A branch that leaves our chain below our tip (a competing branch with
+        // more work) is downloaded from its first block that we do not hold,
+        // not from our height + 1: its lower blocks are needed to connect it.
+        let in_chain = |h: u64, hash: &str| chain.chain.get(h as usize).is_some_and(|b| b.hash == hash);
+        if let Some(fork_start) = self.header_tree.first_missing_height(&in_chain) {
+            if fork_start < window_start {
+                (window_start, window_end) = self.sync_state.download_window_from(fork_start);
+            }
+        }
+        // The blocks of our own chain inside the window (by hash).
+        let held: HashMap<u64, String> = (window_start..window_end)
+            .filter_map(|h| chain.chain.get(h as usize).map(|b| (h, b.hash.clone())))
+            .collect();
         let our_work = chain.chain.last().map(|b| b.chainwork).unwrap_or(0);
         drop(chain);
 
@@ -661,10 +725,6 @@ impl Network {
                     break;
                 }
 
-                if height <= current_height {
-                    continue;
-                }
-
                 // FIX (sync stall): only the hash is needed here. Cloning the
                 // whole header (with its signature) for up to 1024 heights on
                 // every call was a lot of wasted work.
@@ -672,6 +732,13 @@ impl Network {
                     Some(h) => h.hash.clone(),
                     None => continue,
                 };
+
+                // Not the heights, the hashes decide: a block of our own chain
+                // is not downloaded again, a block of a competing branch at a
+                // height we already have is.
+                if held.get(&height) == Some(&header_hash) {
+                    continue;
+                }
 
                 if self.sync_state.blocks_requested.contains(&header_hash) {
                     continue;
@@ -1584,13 +1651,16 @@ impl Network {
         // before the batch: a batch can never push the tree past
         // MAX_HEADER_CHAIN. When the tree is full it prunes headers that are
         // blocks of our own chain and side branches, never the ancestry of the
-        // best branch (decided by parent links, not by height). A header that
-        // is refused changes nothing. If no room can be made, or a header is
+        // best branch (decided by parent links, not by height) unless a branch
+        // that competes with it needs the room: then the newest headers of the
+        // best branch go (they are fetched again, see `resume_header_sync`).
+        // A header that is refused changes nothing. If no room can be made, or a header is
         // not connected, the rest of the batch is dropped; the headers stored
         // so far are a connected prefix, so the tree stays consistent, and
         // syncing goes on as downloaded blocks make room.
         let mut added = 0usize;
         let mut dropped = 0usize;
+        let mut tree_full = false;
         {
             // Connectivity is judged against our own active chain by hash, not
             // by height: a fork header below our tip is not a block we hold.
@@ -1609,12 +1679,19 @@ impl Network {
                 {
                     Admit::Added => added += 1,
                     Admit::Known => {}
-                    Admit::Full | Admit::Disconnected => {
+                    refused => {
+                        tree_full = refused == Admit::Full;
                         dropped = total - i; // this header and all after it
                         break;
                     }
                 }
             }
+        }
+        if tree_full {
+            // Remember it: the headers left out are asked for again later.
+            self.headers_full_at = Some(self.chain.read().await.height());
+        } else if dropped == 0 {
+            self.headers_full_at = None;
         }
         if dropped > 0 {
             println!(

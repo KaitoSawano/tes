@@ -6,6 +6,7 @@
 
 mod addnode_test;
 mod amount_unit_test;
+mod arithmetic_safety_test;
 mod audit_regression_test;
 mod base58_test;
 mod bech32_test;
@@ -20,8 +21,10 @@ mod genesis_immutability_test;
 mod genesis_test;
 mod halving_test;
 mod hash_test;
+mod header_competition_test;
 mod header_tree_test;
 mod key_rotation_test;
+mod mempool_cleanup_test;
 mod mempool_eviction_test;
 mod mempool_overdraft_test;
 mod message_test;

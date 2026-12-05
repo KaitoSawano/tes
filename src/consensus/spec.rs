@@ -153,15 +153,17 @@ pub const DECIMALS: u32 = 8;
 pub const ALD_PER_XEPC: u64 = 100_000_000;
 
 // === ECONOMIC PARAMETERS ===
-// Total supply: 780,000,000 XEPC
+// Total supply: 780,000,000 XEPC (maximum; the schedule pays 779,999,957.88 XEPC)
 // Initial reward: 15 XEPC
 // Reward reduction: 10% per era (not 50% halving)
 // Era interval: 5,200,000 block (~2.47 years)
 // The reward is constant inside an era and reduced when a new era starts, like
 // the era based emission of Ethereum Classic (ECIP-1017), but with these
-// values: 5,200,000 x 15 x (1 + 0.9 + 0.81 + ...) = 780,000,000 XEPC, which is
-// exactly the maximum supply (the genesis block is block 0 of era 0 and counts
-// inside the first era). There are no uncle rewards.
+// values: 5,200,000 x 15 x (1 + 0.9 + 0.81 + ...) = 780,000,000 XEPC in the
+// limit (the genesis block is block 0 of era 0 and counts inside the first
+// era). The reward is rounded down at every era step, so the real total is
+// 779,999,957.88 XEPC, 42.12 XEPC below the maximum supply. Uncle rewards are
+// not extra coins: they are paid out of the subsidy of the including block.
 // Supply exhaustion: ~108 years for 99%, ~200+ years for 99.99%
 // Block time: 15 seconds (see POW_TARGET_SPACING_SECS).
 

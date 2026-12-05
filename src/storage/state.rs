@@ -823,3 +823,79 @@ fn collect_keys(db: &mut LevelDB) -> Result<Vec<Vec<u8>>, String> {
     }
     Ok(keys)
 }
+
+// Arithmetic safety of the account transition: every failure is an `Err` (never
+// a panic, never a wrapped value). The caller works on copies of the accounts
+// and writes them back only after `Ok`, so an `Err` leaves the stored accounts
+// untouched.
+#[cfg(test)]
+mod arithmetic_tests {
+    use super::*;
+
+    fn account(balance: u64, nonce: u64) -> Account {
+        let mut a = empty_account();
+        a.balance = balance;
+        a.nonce = nonce;
+        a
+    }
+
+    #[test]
+    fn a_balance_that_covers_amount_and_fee_exactly_is_enough() {
+        let mut from = account(1_000 + 10, 7);
+        let mut to = account(5, 0);
+        apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1_000, 10, 7, 1).expect("exact fit");
+        assert_eq!(from.balance, 0);
+        assert_eq!(from.nonce, 8);
+        assert_eq!(to.balance, 1_005);
+    }
+
+    #[test]
+    fn one_unit_too_little_is_an_insufficient_balance_error() {
+        let mut from = account(1_000 + 10 - 1, 0);
+        let mut to = account(0, 0);
+        let e = apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1_000, 10, 0, 1).unwrap_err();
+        assert!(e.contains("insufficient"), "{}", e);
+    }
+
+    #[test]
+    fn amount_plus_fee_that_overflows_is_an_error() {
+        let mut from = account(u64::MAX, 0);
+        let mut to = account(0, 0);
+        let e = apply_tx_to_account(&mut from, Some(&mut to), "a", "b", u64::MAX, 1, 0, 1).unwrap_err();
+        assert!(e.contains("overflow"), "{}", e);
+    }
+
+    #[test]
+    fn a_nonce_at_the_maximum_cannot_be_incremented() {
+        let mut from = account(100, u64::MAX);
+        let mut to = account(0, 0);
+        let e = apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1, 0, u64::MAX, 1).unwrap_err();
+        assert!(e.contains("nonce overflow"), "{}", e);
+    }
+
+    #[test]
+    fn a_wrong_nonce_is_an_error() {
+        let mut from = account(100, 3);
+        let mut to = account(0, 0);
+        assert!(apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1, 0, 4, 1).is_err());
+        assert!(apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1, 0, 2, 1).is_err());
+    }
+
+    #[test]
+    fn a_recipient_balance_that_would_overflow_is_an_error() {
+        let mut from = account(100, 0);
+        let mut to = account(u64::MAX, 0);
+        let e = apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1, 0, 0, 1).unwrap_err();
+        assert!(e.contains("recipient balance overflow"), "{}", e);
+    }
+
+    #[test]
+    fn a_reward_that_would_overflow_the_immature_entry_is_an_error() {
+        let mut acc = empty_account();
+        credit_reward_to_account(&mut acc, u64::MAX, 5).expect("first credit");
+        let e = credit_reward_to_account(&mut acc, 1, 5).unwrap_err();
+        assert!(e.contains("overflow"), "{}", e);
+        // Another height is a separate entry.
+        credit_reward_to_account(&mut acc, 1, 6).expect("other height");
+    }
+}

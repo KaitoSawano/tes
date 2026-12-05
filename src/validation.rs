@@ -1731,7 +1731,15 @@ pub fn validate_mempool(chain: &Blockchain) -> Vec<ValidationError> {
             continue;
         }
         *left -= cost; // reserve the coins for this entry
-        next_nonce.insert(tx.from.clone(), expected.saturating_add(1)); // the next entry needs the next nonce
+        match expected.checked_add(1) {
+            Some(n) => {
+                next_nonce.insert(tx.from.clone(), n); // the next entry needs the next nonce
+            }
+            None => errors.push(ValidationError::new(
+                "E023",
+                "nonce overflow: the nonce space of the sender is used up",
+            )),
+        }
     }
     errors
 }

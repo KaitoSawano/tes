@@ -363,7 +363,13 @@ impl SyncState {
     /// Return the current download window: the range of heights that should
     /// be requested from peers.
     pub fn download_window(&self, chain: &Blockchain) -> (u64, u64) {
-        let start = chain.height() + 1;
+        self.download_window_from(chain.height() + 1)
+    }
+
+    /// The download window that starts at `start`. A branch that leaves our
+    /// chain BELOW our tip has to be downloaded from its first block, which is
+    /// lower than `height + 1` (see `Network::request_blocks_from_peers`).
+    pub fn download_window_from(&self, start: u64) -> (u64, u64) {
         let end = std::cmp::min(start + BLOCK_DOWNLOAD_WINDOW, self.best_known_height + 1);
         (start, end)
     }
@@ -831,22 +837,10 @@ impl SyncState {
         }
         chain.addresses = addresses;
 
-        let mut new_mempool = Vec::new();
-        let mut mempool_timestamps = std::collections::HashMap::new();
-        for block in &rollback_blocks {
-            for tx in &block.transactions {
-                if validation::is_special_tx(tx) {
-                    continue;
-                }
-                if validation::validate_transaction(chain, tx).is_ok() {
-                    new_mempool.push(tx.clone());
-                    let now = (crate::utils::now_millis() / 1000) as u64;
-                    mempool_timestamps.insert(tx.txid.clone(), now);
-                }
-            }
-        }
-        chain.mempool = new_mempool;
-        chain.mempool_timestamps = mempool_timestamps;
+        // The branch switch succeeded. Put the transactions of the abandoned
+        // blocks back and keep the ones that were pending (the mempool used to
+        // be REPLACED here, which dropped every pending transaction).
+        chain.requeue_after_reorg(&rollback_blocks);
 
         Ok(())
     }
@@ -1570,6 +1564,14 @@ fn reorganize(chain: &mut Blockchain, sync_state: &mut SyncState) -> Result<(), 
         ));
     }
 
+    // The blocks that this reorganization takes off the active chain: their
+    // transactions go back to the mempool when the switch has succeeded.
+    let abandoned: Vec<Block> = chain
+        .chain
+        .get(ancestor_block.index as usize + 1..)
+        .map(|blocks| blocks.to_vec())
+        .unwrap_or_default();
+
     // Roll back, apply the new branch and switch the block index, ALL OR
     // NOTHING (see `switch_branch`): on a failure the original chain, state and
     // block index are restored and verified before this function returns. The
@@ -1607,27 +1609,11 @@ fn reorganize(chain: &mut Blockchain, sync_state: &mut SyncState) -> Result<(), 
     }
     chain.addresses = addresses;
 
-    // Return transactions from the abandoned branch to the mempool when
-    // still valid.
-    let mut new_mempool = Vec::new();
-    let mut mempool_timestamps = std::collections::HashMap::new();
-    for (hash, block) in sync_state.side_chain_pool.clone() {
-        if chain.chain.iter().any(|b| b.hash == hash) {
-            continue;
-        }
-        for tx in &block.transactions {
-            if validation::is_special_tx(tx) {
-                continue;
-            }
-            if validation::validate_transaction(chain, tx).is_ok() {
-                new_mempool.push(tx.clone());
-                let now = (crate::utils::now_millis() / 1000) as u64;
-                mempool_timestamps.insert(tx.txid.clone(), now);
-            }
-        }
-    }
-    chain.mempool = new_mempool;
-    chain.mempool_timestamps = mempool_timestamps;
+    // Return the transactions of the abandoned blocks to the mempool when they
+    // are still valid, and keep the transactions that were already pending. The
+    // old code took them from the side chain pool, which does not hold the
+    // abandoned blocks, and then REPLACED the mempool.
+    chain.requeue_after_reorg(&abandoned);
 
     Ok(())
 }

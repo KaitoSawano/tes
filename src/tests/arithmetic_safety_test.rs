@@ -1,0 +1,247 @@
+// Copyright (c) 2026 Aldianokto
+// Distributed under the Apache License, see the accompanying
+// file LICENSE or https://www.apache.org/licenses/LICENSE-2.0.
+
+//! Monetary policy and arithmetic safety on the consensus paths.
+//!
+//! The XEPAY economy is fixed: 15 XEPC per block, reduced by 10% (9/10, rounded
+//! down) every 5,200,000 blocks, at most 780,000,000 XEPC. These tests pin the
+//! schedule, recompute the total emission with the same integer arithmetic as
+//! the node, and check that every arithmetic failure on a consensus path is an
+//! error and never a wrapped or silently capped value.
+
+use serial_test::serial;
+use std::sync::Mutex;
+use xepay::block::Block;
+use xepay::blockchain::{compute_retarget, max_supply, timestamp_secs, Blockchain};
+use xepay::consensus::{rules, spec};
+use xepay::validation;
+
+static ENV_MUTEX: Mutex<()> = Mutex::new(());
+
+fn with_temp_datadir<F: FnOnce()>(f: F) {
+    let _guard = ENV_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("tempdir failed");
+    std::env::set_var("XEPC_DATADIR", dir.path());
+    f();
+    std::env::remove_var("XEPC_DATADIR");
+}
+
+const START: u32 = 0x1d00ffff; // an nbits value far below the limit (room to ease)
+
+/// A header with the given consensus numbers (nothing else matters here).
+fn block_with(index: u64, subsidy: u64, fees: u64, reward: u64) -> Block {
+    let mut b = Block::genesis();
+    b.index = index;
+    b.subsidy = subsidy;
+    b.total_fees = fees;
+    b.reward = reward;
+    b.uncles.clear();
+    b
+}
+
+// ------------------------------------------------------ monetary policy
+
+#[test]
+fn the_monetary_parameters_are_the_xepay_ones() {
+    assert_eq!(spec::ALD_PER_XEPC, 100_000_000);
+    assert_eq!(spec::INITIAL_REWARD, 15 * spec::ALD_PER_XEPC);
+    assert_eq!(spec::REWARD_REDUCTION_NUMERATOR, 9);
+    assert_eq!(spec::REWARD_REDUCTION_DENOMINATOR, 10);
+    assert_eq!(spec::SUBSIDY_HALVING_INTERVAL, 5_200_000);
+    assert_eq!(spec::UNCLE_REWARD_DIVISOR, 32);
+    assert_eq!(spec::POW_TARGET_SPACING_SECS, 15);
+    assert_eq!(spec::MAX_SUPPLY_XEPC, 780_000_000);
+    assert_eq!(spec::MAX_SUPPLY, 780_000_000 * 100_000_000);
+    assert_eq!(Blockchain::calculate_reward(0), 1_500_000_000); // 15 XEPC
+}
+
+#[test]
+fn the_reward_drops_by_exactly_ten_percent_at_every_era() {
+    let interval = spec::SUBSIDY_HALVING_INTERVAL;
+    let mut expected = spec::INITIAL_REWARD;
+    for era in 0..40u64 {
+        let first = era * interval;
+        let last = first + interval - 1;
+        assert_eq!(Blockchain::calculate_reward(first), expected, "first block of era {}", era);
+        assert_eq!(Blockchain::calculate_reward(last), expected, "last block of era {}", era);
+        // Rounded down at every step, with integers only.
+        expected = expected * spec::REWARD_REDUCTION_NUMERATOR / spec::REWARD_REDUCTION_DENOMINATOR;
+    }
+    // The boundary itself, written out.
+    assert_eq!(Blockchain::calculate_reward(interval - 1), 1_500_000_000);
+    assert_eq!(Blockchain::calculate_reward(interval), 1_350_000_000);
+    assert_eq!(Blockchain::calculate_reward(2 * interval), 1_215_000_000);
+}
+
+#[test]
+fn the_total_emission_is_exact_and_stays_below_the_cap() {
+    let interval = spec::SUBSIDY_HALVING_INTERVAL;
+    let mut total: u128 = 0;
+    let mut nonzero_eras = 0u64;
+    let mut last_nonzero = (0u64, 0u64);
+    let mut first_zero_era = None;
+    for era in 0..400u64 {
+        let reward = Blockchain::calculate_reward(era * interval);
+        if reward == 0 {
+            first_zero_era = Some(era);
+            break;
+        }
+        total = total
+            .checked_add(u128::from(reward) * u128::from(interval))
+            .expect("the total fits in u128");
+        nonzero_eras += 1;
+        last_nonzero = (era, reward);
+    }
+    assert_eq!(nonzero_eras, 185);
+    assert_eq!(last_nonzero, (184, 1), "the last era pays 1 ALD per block");
+    assert_eq!(first_zero_era, Some(185));
+    // 779,999,957.88 XEPC, 42.12 XEPC below the maximum supply.
+    assert_eq!(total, 77_999_995_788_000_000);
+    assert_eq!(u128::from(spec::MAX_SUPPLY) - total, 4_212_000_000);
+    assert!(total < u128::from(spec::MAX_SUPPLY));
+    // 185 eras of 15 seconds blocks, about 457 years.
+    let years = nonzero_eras as f64 * interval as f64 * 15.0 / 86_400.0 / 365.25;
+    assert!((456.0..458.0).contains(&years), "{} years", years);
+    // Far in the future the reward is zero, without a panic or a long loop.
+    assert_eq!(Blockchain::calculate_reward(185 * interval - 1), 1);
+    assert_eq!(Blockchain::calculate_reward(185 * interval), 0);
+    assert_eq!(Blockchain::calculate_reward(u64::MAX), 0);
+}
+
+#[test]
+fn a_block_with_no_subsidy_can_still_be_paid_by_its_fees() {
+    let height = 185 * spec::SUBSIDY_HALVING_INTERVAL; // first era without subsidy
+    let b = block_with(height, 0, 5_000, 5_000);
+    assert!(validation::rule_block_subsidy(&b).is_ok());
+    assert!(validation::rule_block_reward(&b).is_ok());
+    // Fees are not new money: the reward may not exceed the fees.
+    let greedy = block_with(height, 0, 5_000, 5_001);
+    assert!(validation::rule_block_reward(&greedy).is_err());
+    // A subsidy where the schedule says zero is refused.
+    let wrong = block_with(height, 1, 0, 1);
+    assert!(validation::rule_block_subsidy(&wrong).is_err());
+}
+
+#[test]
+fn a_block_that_claims_more_than_the_schedule_is_rejected() {
+    let ok = block_with(10, spec::INITIAL_REWARD, 100, spec::INITIAL_REWARD + 100);
+    assert!(validation::rule_block_subsidy(&ok).is_ok());
+    assert!(validation::rule_block_reward(&ok).is_ok());
+
+    let more_subsidy = block_with(10, spec::INITIAL_REWARD + 1, 0, spec::INITIAL_REWARD + 1);
+    assert!(validation::rule_block_subsidy(&more_subsidy).is_err());
+
+    let more_reward = block_with(10, spec::INITIAL_REWARD, 100, spec::INITIAL_REWARD + 101);
+    assert!(validation::rule_block_reward(&more_reward).is_err());
+
+    // A claimed reward of u64::MAX with fees: the sum overflows and is refused.
+    let overflow = block_with(10, spec::INITIAL_REWARD, u64::MAX, u64::MAX);
+    assert!(validation::rule_block_reward(&overflow).is_err());
+}
+
+#[test]
+fn uncle_rewards_are_paid_out_of_the_subsidy_and_create_no_extra_coins() {
+    let subsidy = spec::INITIAL_REWARD;
+    let fees = 12_345u64;
+    for n in 0..=spec::UNCLE_REWARD_DIVISOR as usize {
+        let paid = Block::uncles_total_for(subsidy, n).expect("no overflow");
+        assert!(paid <= subsidy, "{} uncles take more than the subsidy", n);
+        let mut b = block_with(10, subsidy, fees, 0);
+        b.uncles = vec![Block::genesis(); n];
+        let miner = validation::expected_block_reward(&b).expect("reward");
+        assert_eq!(miner, subsidy - paid + fees);
+        // Miner net + uncle miners = subsidy + fees: no coin beyond the subsidy.
+        assert_eq!(u128::from(miner) + u128::from(paid), u128::from(subsidy) + u128::from(fees));
+    }
+    // More uncles than the divisor would pay out more than the subsidy: refused.
+    let mut too_many = block_with(10, subsidy, 0, 0);
+    too_many.uncles = vec![Block::genesis(); spec::UNCLE_REWARD_DIVISOR as usize + 1];
+    assert!(validation::expected_block_reward(&too_many).is_err());
+    // And the multiplication itself cannot overflow silently.
+    assert_eq!(Block::uncles_total_for(u64::MAX, 33), None);
+}
+
+// ------------------------------------------------------- supply cap
+
+#[test]
+#[serial]
+fn the_cumulative_supply_cap_is_enforced_without_wrapping() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        // Exactly the cap is fine, one ALD more is not.
+        chain.chain[0].subsidy = max_supply();
+        assert!(validation::rule_total_supply(&chain).is_ok());
+        chain.chain[0].subsidy = max_supply() + 1;
+        assert!(validation::rule_total_supply(&chain).is_err());
+
+        // Two subsidies of u64::MAX would wrap to a tiny number with a plain
+        // addition. The sum is capped upwards instead, so it is refused.
+        chain.chain[0].subsidy = u64::MAX;
+        let mut second = chain.chain[0].clone();
+        second.index = 1;
+        chain.chain.push(second);
+        assert_eq!(chain.circulating_supply(), u64::MAX);
+        assert!(validation::rule_total_supply(&chain).is_err());
+    });
+}
+
+// ----------------------------------------------- chainwork and difficulty
+
+#[test]
+fn cumulative_chainwork_that_overflows_is_an_error() {
+    let work = Block::compute_work(START);
+    assert!(work >= 1);
+    // The miner side: no block can be built on top of a chainwork at the limit.
+    let e = Block::new_for(1, "p".to_string(), 0, 0, START, Vec::new(), "m".to_string(), u128::MAX)
+        .err()
+        .expect("overflow must be an error");
+    assert!(e.contains("chainwork"), "{}", e);
+    assert!(
+        Block::new_for(1, "p".to_string(), 0, 0, START, Vec::new(), "m".to_string(), 0).is_ok()
+    );
+
+    // The validation side says the same, and the exact limit is still fine.
+    let mut prev = Block::genesis();
+    prev.chainwork = u128::MAX - work;
+    let mut cur = Block::genesis();
+    cur.index = prev.index + 1;
+    cur.nbits = START;
+    cur.chainwork = u128::MAX;
+    assert!(validation::rule_block_chainwork(&prev, &cur).is_ok());
+    prev.chainwork = u128::MAX - work + 1;
+    assert!(validation::rule_block_chainwork(&prev, &cur).is_err());
+}
+
+#[test]
+fn retarget_input_that_is_unusable_or_extreme_never_panics() {
+    assert_eq!(compute_retarget(START, 0, 36_000), START);
+    assert_eq!(compute_retarget(START, 36_000, 0), START);
+    // Huge numbers are clamped to the 0.25x..4x range, without overflow.
+    let _ = compute_retarget(START, u64::MAX, 1);
+    let _ = compute_retarget(START, u64::MAX, u64::MAX);
+    let _ = compute_retarget(START, 1, u64::MAX);
+}
+
+#[test]
+fn a_retarget_window_that_runs_backwards_keeps_the_difficulty() {
+    if spec::current_network() == spec::Network::Regtest {
+        return; // regtest never retargets
+    }
+    let tip = rules::xephash_activation_height() + spec::RETARGET_INTERVAL_BLOCKS;
+    // Timestamps that DEcrease with the height (never produced by a valid
+    // chain): the span is negative. It must not wrap into a huge unsigned span
+    // (that would ease the difficulty by the maximum): it is "no usable
+    // measurement" and the difficulty stays.
+    let backwards = |h: u64| -> Option<u128> { Some((10_000_000u128 - h as u128) * 15_000) };
+    assert_eq!(Blockchain::nbits_after_view(tip, START, &backwards), START);
+}
+
+#[test]
+fn integer_conversions_do_not_truncate() {
+    // A timestamp far beyond i64 saturates, it does not wrap to a small or
+    // negative number.
+    assert_eq!(timestamp_secs(u128::MAX), i64::MAX);
+    assert_eq!(timestamp_secs(1_500), 1);
+    assert_eq!(timestamp_secs(0), 0);
+}

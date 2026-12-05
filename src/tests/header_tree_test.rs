@@ -215,21 +215,139 @@ fn a_batch_larger_than_the_room_left_is_cut_at_the_capacity() {
     assert_eq!(path.last().unwrap().hash, "A10");
 }
 
+/// Every stored header has its parent stored or on our chain, the tree never
+/// holds more than `max` headers, and the best path is one connected chain that
+/// `path_at_height` agrees with. Call `refresh_best` first.
+fn assert_consistent(t: &HeaderTree, max: usize, in_chain: &dyn Fn(u64, &str) -> bool) {
+    assert!(t.len() <= max, "{} headers, the capacity is {}", t.len(), max);
+    for b in t.all_headers() {
+        let parent_ok = t.contains(&b.previous_hash)
+            || (b.index > 0 && in_chain(b.index - 1, &b.previous_hash));
+        assert!(parent_ok, "{} lost its parent {}", b.hash, b.previous_hash);
+    }
+    let path = t.best_path();
+    for w in path.windows(2) {
+        assert_eq!(w[1].previous_hash, w[0].hash);
+        assert_eq!(w[1].index, w[0].index + 1);
+    }
+    for b in &path {
+        assert_eq!(t.path_at_height(b.index).map(|x| x.hash.clone()), Some(b.hash.clone()));
+    }
+    assert_eq!(t.path_tip().map(|b| b.hash.clone()), path.last().map(|b| b.hash.clone()));
+}
+
 #[test]
-fn a_refused_batch_leaves_the_existing_tree_untouched() {
-    let mut t = HeaderTree::new();
+fn a_competitor_with_more_work_gets_into_a_tree_full_of_the_best_branch() {
     let none = chain_of("A", 0);
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 10), 10, &none); // work 10..100, the whole tree
+    t.refresh_best();
+    assert_eq!(t.len(), 10);
+
+    // B has more work in the end (30..150) but its first headers have less than
+    // A's tip. It must get in all the same: the newest headers of A make room.
+    let comp: Vec<Block> = (1..=5).map(|i| hdr("B", i, i as u128 * 30)).collect();
+    let (added, stop) = feed(&mut t, comp, 10, &none);
+    assert_eq!((added, stop), (5, None));
+    t.refresh_best();
+    assert_consistent(&t, 10, &none);
+    let path = t.best_path();
+    assert_connected(&path);
+    assert_eq!(hashes(&path), ["B1", "B2", "B3", "B4", "B5"]);
+}
+
+#[test]
+fn a_competitor_with_less_work_is_stored_but_does_not_take_the_lead() {
+    let none = chain_of("A", 0);
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 10), 10, &none); // tip work 100
+    t.refresh_best();
+    let comp: Vec<Block> = (1..=5).map(|i| hdr("B", i, i as u128)).collect(); // 1..5
+    let (added, stop) = feed(&mut t, comp, 10, &none);
+    assert_eq!((added, stop), (5, None));
+    t.refresh_best();
+    assert_consistent(&t, 10, &none);
+    for i in 1..=5 {
+        assert!(t.contains(&format!("B{}", i)));
+    }
+    // A was trimmed at the top (A6..A10), but it is still the best branch: the
+    // work of its dropped tip is held, B with 5 is nowhere near it.
+    let path = t.best_path();
+    assert_connected(&path);
+    assert_eq!(hashes(&path), ["A1", "A2", "A3", "A4", "A5"]);
+
+    // B goes on and passes the work A had (100): now B is the best branch.
+    assert_eq!(t.insert_bounded(hdr("B", 6, 150), 10, &none), Admit::Added);
+    t.refresh_best();
+    assert_consistent(&t, 10, &none);
+    let path = t.best_path();
+    assert_connected(&path);
+    assert_eq!(hashes(&path), ["B1", "B2", "B3", "B4", "B5", "B6"]);
+}
+
+#[test]
+fn a_branch_that_only_shows_its_lead_after_several_headers_takes_it_then() {
+    let none = chain_of("A", 0);
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 10), 10, &none); // tip work 100
+    t.refresh_best();
+    let work = [5u128, 10, 20, 40, 120];
+    for (i, w) in work.iter().enumerate() {
+        let idx = i as u64 + 1;
+        assert_eq!(t.insert_bounded(hdr("B", idx, *w), 10, &none), Admit::Added);
+        t.refresh_best();
+        assert_consistent(&t, 10, &none);
+        let tip = t.path_tip().unwrap().hash.clone();
+        if *w < 100 {
+            assert!(tip.starts_with('A'), "B{} (work {}) led with {}", idx, w, tip);
+        } else {
+            assert_eq!(tip, "B5");
+        }
+    }
+    assert_connected(&t.best_path());
+}
+
+#[test]
+fn irrelevant_side_branches_go_before_the_best_branch_is_trimmed() {
+    let none = chain_of("A", 0);
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 6), 10, &none); // best, work 60
+    let junk: Vec<Block> = (1..=4).map(|i| hdr("C", i, i as u128)).collect();
+    feed(&mut t, junk, 10, &none); // light side branch: the tree is full
+    t.refresh_best();
+    assert_eq!(t.len(), 10);
+
+    assert_eq!(t.insert_bounded(hdr("B", 1, 5), 10, &none), Admit::Added);
+    t.refresh_best();
+    assert_consistent(&t, 10, &none);
+    for i in 1..=6 {
+        assert!(t.contains(&format!("A{}", i)), "A{} was dropped", i);
+    }
+    assert!(!t.contains("C4"), "the newest header of the junk makes room");
+    assert!(t.contains("C1") && t.contains("B1"));
+    // The best branch was not touched, so nothing is held for it.
+    assert_eq!(hashes(&t.best_path()), ["A1", "A2", "A3", "A4", "A5", "A6"]);
+    assert_eq!(t.path_tip().unwrap().chainwork, 60);
+}
+
+#[test]
+fn a_disconnected_header_does_not_trim_the_best_branch() {
+    let none = chain_of("A", 0);
+    let mut t = HeaderTree::new();
     feed(&mut t, branch("A", 10), 10, &none);
     t.refresh_best();
     let before = hashes(&t.best_path());
-    // A side branch cannot get in either: no header of the best path may go.
-    let (added, stop) = feed(&mut t, branch("B", 5), 10, &none);
-    assert_eq!(added, 0);
-    assert_eq!(stop, Some(Admit::Full));
-    assert_eq!(t.len(), 10);
+
+    let orphan = hdr("X", 3, 9999); // parent "X2" is nowhere
+    assert_eq!(t.insert_bounded(orphan, 10, &none), Admit::Disconnected);
+    let mut wrong_height = hdr("Y", 1, 9999);
+    wrong_height.index = 5; // its parent "root" is only on our chain at height 0
+    assert_eq!(t.insert_bounded(wrong_height, 10, &none), Admit::Disconnected);
+
     t.refresh_best();
+    assert_eq!(t.len(), 10);
     assert_eq!(hashes(&t.best_path()), before);
-    assert!(!t.contains("B1"));
+    assert_consistent(&t, 10, &none);
 }
 
 #[test]
@@ -413,8 +531,10 @@ fn headers_that_equal_blocks_of_our_chain_are_dropped_first() {
 }
 
 #[test]
-fn nothing_but_the_best_ancestry_left_means_the_header_is_refused_unchanged() {
-    // The whole tree is the heavy fork: 91..=100, capacity 10.
+fn extending_the_best_tip_of_a_tree_full_of_its_ancestry_is_refused_unchanged() {
+    // The whole tree is the heavy fork F91..F100, capacity 10, and the new
+    // header is its child: there is nothing else to trade for the place (the
+    // sync goes on as blocks are downloaded and their headers drop out).
     let mut t = HeaderTree::new();
     feed(&mut t, heavy_fork(100), 10, &our_chain);
     t.refresh_best();
@@ -501,16 +621,86 @@ fn a_growing_branch_is_not_pruned_away_while_it_is_being_stored() {
 }
 
 #[test]
-fn a_full_tree_that_is_one_light_branch_refuses_a_heavier_branch_unchanged() {
-    // Documented limit: when the whole tree is the ancestry of the current best
-    // branch nothing may be dropped, so a branch that is not stored yet is
-    // refused (the header sync of this round ends) and the tree stays as it was.
+fn a_fork_below_our_tip_gets_into_a_tree_full_of_a_lighter_branch() {
+    // Our chain is at 100. The tree is full of S96..S115, a light branch that
+    // leaves our chain at 95. A heavier fork leaves it at 90.
     let mut t = HeaderTree::new();
-    feed(&mut t, side_branch(115), 20, &our_chain); // S96..S115 = 20
+    feed(&mut t, side_branch(115), 20, &our_chain);
     t.refresh_best();
-    let before = hashes(&t.best_path());
-    let first = heavy_fork(100).remove(0); // F91, work 1091
-    assert_eq!(t.insert_bounded(first, 20, &our_chain), Admit::Full);
     assert_eq!(t.len(), 20);
-    assert_eq!(hashes(&t.best_path()), before);
+    let (added, stop) = feed(&mut t, heavy_fork(100), 20, &our_chain);
+    assert_eq!((added, stop), (10, None));
+    t.refresh_best();
+    assert_consistent(&t, 20, &our_chain);
+    assert_fork_intact(&t, 100);
+}
+
+#[test]
+fn the_tree_stays_consistent_and_bounded_whatever_arrives() {
+    // A deterministic mix of branches off our chain and off each other; many
+    // parents have been dropped by the time a child shows up (Disconnected).
+    let max = 24usize;
+    let mut t = HeaderTree::new();
+    let mut known: Vec<(String, u64, u128)> =
+        (80..=100u64).map(|k| (format!("c{}", k), k, k as u128 * 5)).collect();
+    let mut x: u64 = 12345;
+    let mut next = move || {
+        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (x >> 33) as usize
+    };
+    for n in 0..600u64 {
+        let (ph, pi, pw) = known[next() % known.len()].clone();
+        let work = pw + 1 + (next() % 10) as u128;
+        let mut h = fork_hdr("n", n, &ph, work);
+        h.index = pi + 1;
+        let hash = h.hash.clone();
+        let idx = h.index;
+        match t.insert_bounded(h, max, &our_chain) {
+            Admit::Added => known.push((hash, idx, work)),
+            Admit::Known | Admit::Full | Admit::Disconnected => {}
+        }
+        t.refresh_best();
+        assert_consistent(&t, max, &our_chain);
+    }
+    assert!(!t.is_empty());
+}
+
+#[test]
+fn the_download_starts_where_the_best_branch_leaves_our_chain() {
+    // A fork that leaves our chain at 90 (our tip is 100): its first block that
+    // we do not hold is 91, which is BELOW our height.
+    let mut t = HeaderTree::new();
+    feed(&mut t, heavy_fork(110), 100, &our_chain);
+    t.refresh_best();
+    assert_eq!(t.first_missing_height(&our_chain), Some(91));
+
+    // A branch that extends our own tip: the first missing block is 101, and
+    // the headers of our own blocks that the path starts with do not count.
+    let mut t = HeaderTree::new();
+    for i in 98..=100u64 {
+        let h = fork_hdr("c", i, &format!("c{}", i - 1), i as u128);
+        assert_eq!(t.insert_bounded(h, 100, &our_chain), Admit::Added);
+    }
+    assert_eq!(t.insert_bounded(fork_hdr("n", 101, "c100", 101), 100, &our_chain), Admit::Added);
+    t.refresh_best();
+    assert_eq!(t.first_missing_height(&our_chain), Some(101));
+    assert_eq!(HeaderTree::new().first_missing_height(&our_chain), None);
+}
+
+#[test]
+fn headers_of_downloaded_blocks_can_be_dropped_on_their_own() {
+    let mut t = HeaderTree::new();
+    for i in 98..=100u64 {
+        let h = fork_hdr("c", i, &format!("c{}", i - 1), i as u128);
+        t.insert_bounded(h, 100, &our_chain);
+    }
+    t.insert_bounded(fork_hdr("n", 101, "c100", 101), 100, &our_chain);
+    t.insert_bounded(fork_hdr("S", 96, "c95", 1), 100, &our_chain); // a side branch
+    t.refresh_best();
+    assert_eq!(t.len(), 5);
+    assert_eq!(t.drop_chain_headers(&our_chain), 3); // c98, c99, c100
+    assert_eq!(t.len(), 2);
+    assert!(t.contains("n101") && t.contains("S96"));
+    t.refresh_best();
+    assert_consistent(&t, 100, &our_chain);
 }
