@@ -1582,27 +1582,43 @@ impl Network {
         //
         // The capacity is checked for EACH header as it is stored, not once
         // before the batch: a batch can never push the tree past
-        // MAX_HEADER_CHAIN. When the tree is full it prunes what our own chain
-        // already has and old side branches (never the best path above our
-        // height). If that frees no room the rest of the batch is dropped; the
-        // headers stored so far are a connected prefix, so the tree stays
-        // consistent, and syncing goes on as downloaded blocks make room.
+        // MAX_HEADER_CHAIN. When the tree is full it prunes headers that are
+        // blocks of our own chain and side branches, never the ancestry of the
+        // best branch (decided by parent links, not by height). A header that
+        // is refused changes nothing. If no room can be made, or a header is
+        // not connected, the rest of the batch is dropped; the headers stored
+        // so far are a connected prefix, so the tree stays consistent, and
+        // syncing goes on as downloaded blocks make room.
         let mut added = 0usize;
         let mut dropped = 0usize;
-        let mut iter = headers.into_iter();
-        for h in iter.by_ref() {
-            match self.header_tree.insert_bounded(h, MAX_HEADER_CHAIN, our_height) {
-                Admit::Added => added += 1,
-                Admit::Known => {}
-                Admit::Full | Admit::Disconnected => {
-                    dropped = 1 + iter.len();
-                    break;
+        {
+            // Connectivity is judged against our own active chain by hash, not
+            // by height: a fork header below our tip is not a block we hold.
+            let chain = self.chain.read().await;
+            let in_chain = |height: u64, hash: &str| {
+                chain
+                    .chain
+                    .get(height as usize)
+                    .is_some_and(|b| b.hash == hash)
+            };
+            let total = headers.len();
+            for (i, h) in headers.into_iter().enumerate() {
+                match self
+                    .header_tree
+                    .insert_bounded(h, MAX_HEADER_CHAIN, &in_chain)
+                {
+                    Admit::Added => added += 1,
+                    Admit::Known => {}
+                    Admit::Full | Admit::Disconnected => {
+                        dropped = total - i; // this header and all after it
+                        break;
+                    }
                 }
             }
         }
         if dropped > 0 {
             println!(
-                "[p2p] header tree is full ({} headers): {} header(s) from {} not stored",
+                "[p2p] header tree: {} headers stored, {} header(s) from {} not stored (tree full or not connected)",
                 self.header_tree.len(),
                 dropped,
                 id

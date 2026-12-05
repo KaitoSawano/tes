@@ -27,12 +27,13 @@ pub enum Admit {
     Added,
     /// The header was stored already; nothing changed.
     Known,
-    /// The tree is at its capacity and nothing could be pruned; the header was
-    /// NOT stored and the tree is unchanged.
+    /// The tree is at its capacity and nothing may be pruned (what is left is
+    /// the ancestry of the best branch); the header was NOT stored and the
+    /// tree is exactly as it was.
     Full,
-    /// The parent of the header is not in the tree although it has to be (it
-    /// is above the height of our own chain, so it cannot be a block we hold):
-    /// for example because the parent was pruned. The header was NOT stored.
+    /// The parent of the header is neither stored nor a block of our own
+    /// chain (for example because the parent was pruned). The header was NOT
+    /// stored and the tree was NOT changed in any way.
     Disconnected,
 }
 
@@ -83,83 +84,166 @@ impl HeaderTree {
 
     /// Like `insert`, but the tree never holds more than `max_len` headers.
     ///
-    /// The capacity is checked for EVERY header, right before it is stored. When
-    /// the tree is full it is pruned first (see `prune_to`; `floor_height` is
-    /// the height of our own active chain). If that frees no room the header is
-    /// refused with `Admit::Full` and nothing is changed. A caller that feeds a
-    /// connected batch in order and stops at the first `Full` keeps a connected
-    /// prefix of the batch, so the tree is consistent after a partial batch too.
-    pub fn insert_bounded(&mut self, header: Block, max_len: usize, floor_height: u64) -> Admit {
+    /// `in_chain(height, hash)` tells whether the block with that hash is on OUR
+    /// active chain at that height. Connectivity is defined with it: a stored
+    /// header's parent is either stored too or is a block of our own chain.
+    ///
+    /// The order of the checks is part of the contract, nothing is changed
+    /// before the header is known to be acceptable:
+    ///
+    /// 1. a header that is stored already is `Known`;
+    /// 2. a header whose parent is neither stored nor on our chain is
+    ///    `Disconnected`, and it never causes any pruning;
+    /// 3. with room left the header is stored;
+    /// 4. when the tree is full, what may be dropped is worked out first
+    ///    (`removal_order`, nothing is touched). If it is less than the one place
+    ///    that is needed the header is `Full` and the tree is exactly as it was;
+    ///    otherwise only then headers are dropped and the header is stored.
+    ///
+    /// A caller that feeds a connected batch in order and stops at the first
+    /// refusal keeps a connected prefix of the batch.
+    pub fn insert_bounded(
+        &mut self,
+        header: Block,
+        max_len: usize,
+        in_chain: &dyn Fn(u64, &str) -> bool,
+    ) -> Admit {
         if self.by_hash.contains_key(&header.hash) {
             return Admit::Known;
         }
-        if self.by_hash.len() >= max_len {
-            // Make the best path current first, so that headers of the batch
-            // being stored are protected if they are the heaviest branch.
-            self.refresh_best();
-            // Free about an eighth of the capacity at once, so a full tree is
-            // not scanned again for the very next header.
-            let target = max_len.saturating_sub((max_len / 8).max(1));
-            self.prune_to(target, floor_height);
-            if self.by_hash.len() >= max_len {
-                return Admit::Full;
-            }
-        }
-        // Every stored header is connected: its parent is stored too, unless
-        // the parent is a block of our own chain (height <= floor_height).
-        let parent_in_chain = header.index <= floor_height.saturating_add(1);
-        if !parent_in_chain && !self.by_hash.contains_key(&header.previous_hash) {
+        let parent_stored = self.by_hash.contains_key(&header.previous_hash);
+        let parent_on_chain = header.index > 0 && in_chain(header.index - 1, &header.previous_hash);
+        if !parent_stored && !parent_on_chain {
             return Admit::Disconnected;
+        }
+        let len = self.by_hash.len();
+        if len >= max_len {
+            // The branch this header extends is needed, besides the best one.
+            let protected = self.protected_set(Some(&header.previous_hash), in_chain);
+            let order = self.removal_order(&protected, in_chain);
+            let needed = len + 1 - max_len; // at least one place
+            if order.len() < needed {
+                return Admit::Full; // nothing was touched
+            }
+            // Free about an eighth of the capacity at once, so that a full tree
+            // is not scanned again for the very next header.
+            let target = max_len.saturating_sub((max_len / 8).max(1));
+            let take = len.saturating_sub(target).max(needed).min(order.len());
+            self.remove_all(order.into_iter().take(take));
         }
         self.insert(header);
         Admit::Added
     }
 
     /// Drop headers until at most `target_len` are left (or nothing more may be
-    /// dropped); returns how many were removed. What is dropped, in this order:
-    ///
-    /// 1. headers at or below `floor_height`: our own chain already has these
-    ///    blocks, so nobody needs their headers any more;
-    /// 2. headers that are not on the best path (side branches), NEWEST arrival
-    ///    first. A child always arrives after its parent, so this removes the
-    ///    tips of a side branch before its base and never leaves a header
-    ///    without its parent.
-    ///
-    /// Headers of the best path ABOVE the floor are never dropped: the block
-    /// download follows them. The best path stays a connected sequence.
-    pub fn prune_to(&mut self, target_len: usize, floor_height: u64) -> usize {
-        let before = self.by_hash.len();
-        if before <= target_len {
+    /// dropped); returns how many were removed. See `removal_order` for what
+    /// may be dropped and in which order.
+    pub fn prune_to(&mut self, target_len: usize, in_chain: &dyn Fn(u64, &str) -> bool) -> usize {
+        let len = self.by_hash.len();
+        if len <= target_len {
             return 0;
         }
-        // 1. Everything our chain has already.
-        self.by_hash.retain(|_, (_, b)| b.index > floor_height);
-        // The path is ascending, so the removed headers are a prefix of it.
-        let by_hash = &self.by_hash;
-        self.path.retain(|h| by_hash.contains_key(h));
+        let protected = self.protected_set(None, in_chain);
+        let order = self.removal_order(&protected, in_chain);
+        let take = (len - target_len).min(order.len());
+        self.remove_all(order.into_iter().take(take))
+    }
 
-        // 2. Side branches, newest (tips) first.
-        if self.by_hash.len() > target_len {
-            let on_path: HashSet<&String> = self.path.iter().collect();
-            let mut side: Vec<(u64, String)> = self
-                .by_hash
-                .iter()
-                .filter(|(h, _)| !on_path.contains(h))
-                .map(|(h, (arrival, _))| (*arrival, h.clone()))
-                .collect();
-            side.sort_unstable_by(|a, b| b.cmp(a)); // newest first
-            let excess = self.by_hash.len() - target_len;
-            for (_, h) in side.into_iter().take(excess) {
-                self.by_hash.remove(&h);
+    /// The headers that must not be dropped: the ancestry of the best tip, and
+    /// of `extra` (the parent of a header that is about to be stored), each
+    /// followed back through the parent links down to where it meets our own
+    /// chain (or to its oldest stored header). The walk never uses heights.
+    /// A header that is itself a block of our chain is not protected: our chain
+    /// has that block, and a child of it counts as connected through `in_chain`.
+    fn protected_set(
+        &self,
+        extra: Option<&str>,
+        in_chain: &dyn Fn(u64, &str) -> bool,
+    ) -> HashSet<String> {
+        let mut protected: HashSet<String> = HashSet::new();
+        let starts = [
+            self.best_tip().map(|b| b.hash.clone()),
+            extra.map(|h| h.to_string()),
+        ];
+        for start in starts.into_iter().flatten() {
+            let mut cur = match self.get(&start) {
+                Some(b) => b,
+                None => continue,
+            };
+            loop {
+                if in_chain(cur.index, &cur.hash) {
+                    break;
+                }
+                if !protected.insert(cur.hash.clone()) {
+                    break; // walked already
+                }
+                match self.get(&cur.previous_hash) {
+                    Some(p) if p.index + 1 == cur.index => cur = p,
+                    _ => break,
+                }
             }
         }
-        // The best path must still be connected: if a header in the middle of
-        // it is gone (it never is, by the rules above) rebuild it.
-        if self.path.iter().any(|h| !self.by_hash.contains_key(h)) {
-            self.path.clear();
+        protected
+    }
+
+    /// The headers that may be dropped, best candidates first. Pure: nothing
+    /// is changed. Never a protected header. Never chosen by height alone.
+    ///
+    /// 1. Headers that are blocks of our own chain: redundant, lowest first.
+    /// 2. Everything else that is not protected (side branches), NEWEST arrival
+    ///    first. A child always arrives after its parent, so the tips of a side
+    ///    branch go before its base and no header is left without its parent.
+    fn removal_order(
+        &self,
+        protected: &HashSet<String>,
+        in_chain: &dyn Fn(u64, &str) -> bool,
+    ) -> Vec<String> {
+        let mut redundant: Vec<(u64, String)> = Vec::new();
+        let mut side: Vec<(u64, String)> = Vec::new();
+        for (hash, (arrival, b)) in &self.by_hash {
+            if protected.contains(hash) {
+                continue;
+            }
+            if in_chain(b.index, hash) {
+                redundant.push((b.index, hash.clone()));
+            } else {
+                side.push((*arrival, hash.clone()));
+            }
         }
-        self.refresh_best();
-        before - self.by_hash.len()
+        // Lowest first: what is dropped is then always the start of the best
+        // path, never a hole in the middle of it (and the order is the same on
+        // every run, whatever the hash map's iteration order is).
+        redundant.sort_unstable();
+        side.sort_unstable_by(|a, b| b.cmp(a)); // newest first
+        redundant
+            .into_iter()
+            .chain(side)
+            .map(|(_, h)| h)
+            .collect()
+    }
+
+    /// Remove the given headers, keep the cached best path in step with the
+    /// stored headers, and return how many were removed.
+    fn remove_all<I: Iterator<Item = String>>(&mut self, hashes: I) -> usize {
+        let mut removed = 0;
+        for h in hashes {
+            if self.by_hash.remove(&h).is_some() {
+                removed += 1;
+            }
+        }
+        if removed > 0 {
+            // Only headers of our own chain can be removed from the best path,
+            // and the lowest ones go first, so they are a prefix of it. Should
+            // a hole appear anyway, the path is rebuilt from the tree.
+            let by_hash = &self.by_hash;
+            let gone = self.path.iter().take_while(|h| !by_hash.contains_key(*h)).count();
+            self.path.drain(..gone);
+            if self.path.iter().any(|h| !by_hash.contains_key(h)) {
+                self.path.clear();
+            }
+            self.refresh_best();
+        }
+        removed
     }
 
     /// The tip with the most cumulative chainwork (the earliest arrival wins a tie).
