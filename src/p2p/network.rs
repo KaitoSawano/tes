@@ -22,6 +22,7 @@ use crate::p2p::banman::BanMan;
 use crate::p2p::dns_seed;
 use crate::p2p::framing::{read_message, write_message, HEADER_LEN, MAX_PAYLOAD_LEN};
 use crate::p2p::handshake;
+use crate::p2p::header_tree::Admit;
 use crate::p2p::inv::InventoryManager;
 use crate::p2p::message::{BlockLocator, InvType, Inventory, Message};
 use crate::p2p::peer::{ConnectionType, PeerState};
@@ -1574,18 +1575,38 @@ impl Network {
         if !verifiable {
             last_index = last_index.min(our_height + MAX_HEADERS_RESULTS);
         }
-        if self.header_tree.len() > MAX_HEADER_CHAIN {
-            return;
-        }
         self.sync_state.best_known_height = self.sync_state.best_known_height.max(last_index);
 
         // FIX (sync stall): count only the headers that are really new (a hash
         // lookup, not a scan of the whole header chain per header).
+        //
+        // The capacity is checked for EACH header as it is stored, not once
+        // before the batch: a batch can never push the tree past
+        // MAX_HEADER_CHAIN. When the tree is full it prunes what our own chain
+        // already has and old side branches (never the best path above our
+        // height). If that frees no room the rest of the batch is dropped; the
+        // headers stored so far are a connected prefix, so the tree stays
+        // consistent, and syncing goes on as downloaded blocks make room.
         let mut added = 0usize;
-        for h in headers {
-            if self.header_tree.insert(h) {
-                added += 1;
+        let mut dropped = 0usize;
+        let mut iter = headers.into_iter();
+        for h in iter.by_ref() {
+            match self.header_tree.insert_bounded(h, MAX_HEADER_CHAIN, our_height) {
+                Admit::Added => added += 1,
+                Admit::Known => {}
+                Admit::Full | Admit::Disconnected => {
+                    dropped = 1 + iter.len();
+                    break;
+                }
             }
+        }
+        if dropped > 0 {
+            println!(
+                "[p2p] header tree is full ({} headers): {} header(s) from {} not stored",
+                self.header_tree.len(),
+                dropped,
+                id
+            );
         }
 
         // Branches stay separate in the tree. The branch the downloader follows
@@ -1613,7 +1634,7 @@ impl Network {
         // FIX (sync stall): ask for more only when this answer brought at
         // least one new header. A repeated answer used to trigger another
         // request, which produced an endless getheaders/headers loop.
-        if added > 0 && last_index > self.chain.read().await.height() {
+        if added > 0 && dropped == 0 && last_index > self.chain.read().await.height() {
             self.send_getheaders(id).await;
         }
         self.request_blocks_from_peers().await;
@@ -1670,6 +1691,12 @@ impl Network {
 
         let mut chain = self.chain.write().await;
         let outcome = SyncState::process_block(&mut chain, block, Some(id), &mut self.sync_state);
+        // A chain that is halted (a failed reorganization that could not be
+        // undone) stops the node at once: nothing more is processed, relayed
+        // or saved from an in-memory state that may not match the disk.
+        if let Some(reason) = chain.fault() {
+            crate::p2p::sync::halt_node(reason);
+        }
         drop(chain);
 
         match outcome {

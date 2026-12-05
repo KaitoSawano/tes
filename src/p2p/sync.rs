@@ -581,6 +581,10 @@ impl SyncState {
         from_peer: Option<u64>,
         sync_state: &mut SyncState,
     ) -> Result<BlockOutcome, String> {
+        // A halted chain (see `Blockchain::fault`) takes no more blocks.
+        if let Some(f) = chain.fault() {
+            return Err(format!("node halted, chain state is inconsistent: {}", f));
+        }
         // Duplicate check.
         if chain.chain.iter().any(|b| b.hash == block.hash)
             || sync_state.side_chain_pool.contains_key(&block.hash)
@@ -681,6 +685,10 @@ impl SyncState {
             sync_state.add_side_chain_block(&hash, block.clone());
             match reorganize(chain, sync_state) {
                 Ok(_) => return Ok(BlockOutcome::Reorganized),
+                // The reorganization failed and could not be undone: this is
+                // not a bad block, it is a fatal node error. The caller stops
+                // the node (`halt_node`).
+                Err(e) if chain.fault().is_some() => return Err(e),
                 Err(e) => {
                     return Ok(BlockOutcome::Invalid {
                         code: "E900",
@@ -712,6 +720,9 @@ impl SyncState {
     /// on disk is what makes the rollback possible without replaying
     /// the whole chain from genesis.
     pub fn handle_reorg(chain: &mut Blockchain, new_block: Block) -> Result<(), String> {
+        if let Some(f) = chain.fault() {
+            return Err(format!("node halted, chain state is inconsistent: {}", f));
+        }
         let new_chain_work = new_block.chainwork;
         let our_chain_work = chain.total_chainwork();
         if new_chain_work <= our_chain_work {
@@ -793,36 +804,14 @@ impl SyncState {
             Vec::new()
         };
 
-        // Disconnect the old active blocks by applying their undo data
-        // in reverse order. The state is restored to the exact value it
-        // had after the ancestor block was applied.
-        if let Err(e) = rollback_to_height(chain, ancestor_index) {
-            return Err(format!("state rollback failed: {}", e));
-        }
-
-        // The state now reflects the ancestor. Run the per-transaction
-        // state checks against this state before applying the new block.
-        if let Err(e) =
-            validation::validate_block_transactions(chain, &new_block.transactions, new_block.index)
-        {
-            // Restore the original chain and state if validation failed.
-            chain.chain.truncate((ancestor_index + 1) as usize);
-            chain.chain.extend(rollback_blocks.iter().cloned());
-            let _ = rebuild_state_to_height(chain, original_len as u64 - 1);
-            return Err(format!("reorg block {} rejected: {}", new_block.index, e));
-        }
-
-        if let Err(e) = apply_block_with_undo(chain, &new_block) {
-            // Restore the original chain and state if applying the new
-            // block failed after the rollback.
-            chain.chain.truncate((ancestor_index + 1) as usize);
-            chain.chain.extend(rollback_blocks.iter().cloned());
-            let _ = rebuild_state_to_height(chain, original_len as u64 - 1);
-            return Err(format!("failed to apply new block after reorg: {}", e));
-        }
-
-        chain.chain.push(new_block);
-        chain.adjust_difficulty();
+        // Roll back, apply the new block and switch the block index, ALL OR
+        // NOTHING (see `switch_branch`). The same rule as `reorganize`.
+        switch_branch(chain, ancestor_index, std::slice::from_ref(&new_block)).map_err(|e| {
+            match e {
+                SwitchError::Fatal(m) => format!("FATAL: {}", m),
+                other => other.message().to_string(),
+            }
+        })?;
 
         let mut addresses = vec!["GENESIS".to_string()];
         for block in &chain.chain {
@@ -993,7 +982,47 @@ fn apply_block_with_undo(chain: &mut Blockchain, block: &Block) -> Result<(), St
 /// the reference node. It is O(number of disconnected blocks), not
 /// O(chain length), so a reorganization only touches the blocks that
 /// are actually being replaced.
-fn rollback_to_height(chain: &mut Blockchain, target_height: u64) -> Result<(), String> {
+///
+/// This function is TRANSACTIONAL. It either reaches `target_height`, or it
+/// puts the chain and the state back exactly as they were (see `restore_chain`)
+/// and returns the error. If even that fails the chain is halted
+/// (`Blockchain::raise_fault`) and the error starts with `FATAL`: the caller
+/// must stop the node. It never leaves a half rolled back chain behind and
+/// never reports success after a failed recovery.
+pub fn rollback_to_height(chain: &mut Blockchain, target_height: u64) -> Result<(), String> {
+    if let Some(f) = chain.fault() {
+        return Err(format!("node halted, chain state is inconsistent: {}", f));
+    }
+    let original = chain.chain.clone();
+    match rollback_inner(chain, target_height) {
+        Ok(()) => Ok(()),
+        Err(e) => match restore_chain(chain, original) {
+            Ok(()) => Err(format!(
+                "{} (the previous chain and state were restored)",
+                e
+            )),
+            Err(re) => {
+                let msg = format!(
+                    "rollback to height {} failed ({}) and the previous state could not be restored: {}",
+                    target_height, e, re
+                );
+                chain.raise_fault(&msg);
+                eprintln!("[reorg] FATAL: {}", msg);
+                Err(format!("FATAL: {}", msg))
+            }
+        },
+    }
+}
+
+/// The rollback itself, WITHOUT recovery: on an error the chain and the state
+/// may be partly rolled back. Block by block the pair (in-memory chain, state
+/// tip marker) always changes together, so after an error the state is still
+/// at the tip of `chain.chain`, except when the fallback rebuild failed.
+/// Callers that need all-or-nothing use `rollback_to_height` or `switch_branch`.
+///
+/// The block index is NOT touched here: statuses change only in
+/// `switch_branch`, after the journal is written.
+fn rollback_inner(chain: &mut Blockchain, target_height: u64) -> Result<(), String> {
     while chain.height() > target_height {
         let n = chain.chain.len();
         if n < 2 {
@@ -1008,26 +1037,336 @@ fn rollback_to_height(chain: &mut Blockchain, target_height: u64) -> Result<(), 
         };
 
         // Atomic: accounts restored/deleted, undo record removed and the
-        // tip marker moved in a single write.
-        let done = chain.state.rollback_block(tip.index, &new_tip)?;
+        // tip marker moved in a single write. The undo record is only used
+        // when the state really is the state after THIS block.
+        let mut done = chain
+            .state
+            .rollback_block_checked(tip.index, &tip.hash, &new_tip)?;
+        // The state after the undo must be the state that the parent block
+        // declares. A record that does not fit would otherwise go unnoticed
+        // below the state root activation height.
+        if done
+            && crate::consensus::rules::state_root_active(parent.index)
+            && chain.state.state_root() != parent.state_root
+        {
+            eprintln!(
+                "[reorg] undo data of block {} does not give the state of block {}",
+                tip.index, parent.index
+            );
+            done = false;
+        }
         if !done {
             eprintln!(
-                "[reorg] undo data missing for block {}; falling back to state rebuild",
+                "[reorg] undo data missing or not matching for block {}; falling back to state rebuild",
                 tip.index
             );
             chain.chain.truncate(target_height as usize + 1);
             rebuild_state_to_height(chain, target_height)?;
-            let _ = storage::set_block_status(&tip.hash, BlockStatus::ValidFork);
             chain.adjust_difficulty();
             return Ok(());
         }
 
         chain.chain.pop();
-        let _ = storage::set_block_status(&tip.hash, BlockStatus::ValidFork);
     }
 
     chain.adjust_difficulty();
     Ok(())
+}
+
+/// Check that the state database is exactly the state after the tip of the
+/// in-memory chain: the tip marker names the same block and, from the state
+/// root activation height, the computed root is the root the block declares.
+fn verify_state_matches_tip(chain: &Blockchain) -> Result<(), String> {
+    let tip = chain.chain.last().ok_or("chain is empty")?;
+    match chain.state.tip() {
+        Some(t) if t.height == tip.index && t.hash == tip.hash => {}
+        Some(t) => {
+            return Err(format!(
+                "state tip is block {} at height {}, the chain tip is block {} at height {}",
+                t.hash, t.height, tip.hash, tip.index
+            ))
+        }
+        None => return Err("the state has no tip marker".into()),
+    }
+    if crate::consensus::rules::state_root_active(tip.index) {
+        let computed = chain.state.state_root();
+        if computed != tip.state_root {
+            return Err(format!(
+                "state root {} does not match the declared root {} of block {}",
+                computed, tip.state_root, tip.index
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Fast way back to `original`: roll the state back to the last block that
+/// the current chain and `original` share (undo data), then connect the blocks
+/// of `original` above it again. It only works when the state is exactly at
+/// the tip of `chain.chain` (checked first); anything else is an error and the
+/// caller falls back to a full rebuild.
+fn restore_fast(chain: &mut Blockchain, original: &[Block]) -> Result<(), String> {
+    verify_state_matches_tip(chain).map_err(|e| format!("state is not at the chain tip: {}", e))?;
+    let mut keep = 0usize;
+    while keep < chain.chain.len()
+        && keep < original.len()
+        && chain.chain[keep].hash == original[keep].hash
+    {
+        keep += 1;
+    }
+    if keep == 0 {
+        return Err("the chains do not share the genesis block".into());
+    }
+    if chain.chain.len() > keep {
+        rollback_inner(chain, (keep - 1) as u64)?;
+    }
+    for b in &original[keep..] {
+        chain.connect_block(b)?;
+        chain.chain.push(b.clone());
+    }
+    Ok(())
+}
+
+/// Put the chain and the state database back to `original`, the active chain
+/// as it was before a failed operation.
+///
+/// First the fast way (`restore_fast`); if that does not work, the state is
+/// rebuilt from the blocks. The result is VERIFIED (`verify_state_matches_tip`):
+/// an `Ok` means that the chain and the state agree again. An `Err` means they
+/// may not, and the caller has to halt the node.
+fn restore_chain(chain: &mut Blockchain, original: Vec<Block>) -> Result<(), String> {
+    if original.is_empty() {
+        return Err("the original chain is empty".into());
+    }
+    let tip_height = original[original.len() - 1].index;
+    if let Err(e) = restore_fast(chain, &original) {
+        eprintln!(
+            "[reorg] quick restore not possible ({}); rebuilding the state",
+            e
+        );
+        chain.chain = original.clone();
+        rebuild_state_to_height(chain, tip_height)
+            .map_err(|e| format!("state rebuild failed: {}", e))?;
+    }
+    chain.chain = original;
+    verify_state_matches_tip(chain).map_err(|e| format!("restored state is not consistent: {}", e))?;
+    chain.adjust_difficulty();
+    Ok(())
+}
+
+/// Why `switch_branch` did not switch.
+#[derive(Debug)]
+pub enum SwitchError {
+    /// A block of the new branch is not valid on the state it would extend.
+    /// The chain, the state and the block index are as they were.
+    Rejected(String),
+    /// The switch could not be done (for example a disk error). The chain, the
+    /// state and the block index are as they were.
+    Failed(String),
+    /// The switch failed and going back failed too. `chain.fault` is set: the
+    /// node must stop. Nothing may be processed any more; the next start
+    /// repairs the data from the block store and the reorganization journal.
+    Fatal(String),
+}
+
+impl SwitchError {
+    pub fn message(&self) -> &str {
+        match self {
+            SwitchError::Rejected(m) | SwitchError::Failed(m) | SwitchError::Fatal(m) => m,
+        }
+    }
+}
+
+/// A step of the switch that went wrong (before recovery).
+enum StepError {
+    Rejected(String),
+    Failed(String),
+}
+
+/// Replace the active blocks above `ancestor_height` by `new_blocks` (a
+/// connected branch that starts on the ancestor): roll the state back, apply
+/// the new blocks, and switch the block index. ALL OR NOTHING:
+///
+/// * before anything changes, every block of both branches is stored and the
+///   reorganization journal (`Applying`) is written;
+/// * the new blocks are validated and applied one by one on the rolled back
+///   state. On any failure the original chain is restored (`restore_chain`:
+///   in memory and in the state database, verified), the index is put back
+///   (old blocks `Active`, new blocks `ValidFork`) and the journal is removed;
+/// * after the last block the journal changes to `Committed`, the index is
+///   switched (old blocks `ValidFork`, new blocks `Active`) and the journal is
+///   removed.
+///
+/// If a recovery step fails the chain is halted (`Blockchain::raise_fault`) and
+/// `SwitchError::Fatal` is returned; the journal stays on disk, so the next
+/// start repairs the index and the state (see `storage::reorg_journal`).
+pub fn switch_branch(
+    chain: &mut Blockchain,
+    ancestor_height: u64,
+    new_blocks: &[Block],
+) -> Result<(), SwitchError> {
+    use crate::storage::reorg_journal::{self, Phase, ReorgJournal};
+
+    if let Some(f) = chain.fault() {
+        return Err(SwitchError::Fatal(format!(
+            "node halted, chain state is inconsistent: {}",
+            f
+        )));
+    }
+    let anc = ancestor_height as usize;
+    if anc >= chain.chain.len() || new_blocks.is_empty() {
+        return Err(SwitchError::Failed(
+            "reorganize: the branch does not fit the chain".into(),
+        ));
+    }
+    // The new blocks must form one connected branch on top of the ancestor.
+    let mut expected_parent = chain.chain[anc].hash.clone();
+    for (i, b) in new_blocks.iter().enumerate() {
+        if b.previous_hash != expected_parent || b.index != ancestor_height + 1 + i as u64 {
+            return Err(SwitchError::Failed(format!(
+                "reorganize: block {} does not extend the branch",
+                b.index
+            )));
+        }
+        expected_parent = b.hash.clone();
+    }
+
+    let original = chain.chain.clone();
+    let old_blocks: Vec<Block> = original[anc + 1..].to_vec();
+    let mut journal = ReorgJournal {
+        phase: Phase::Applying,
+        ancestor_height,
+        ancestor_hash: original[anc].hash.clone(),
+        old_branch: old_blocks.iter().map(|b| b.hash.clone()).collect(),
+        new_branch: new_blocks.iter().map(|b| b.hash.clone()).collect(),
+    };
+
+    // Nothing has changed yet: a failure here is a plain refusal.
+    reorg_journal::persist_branches(&old_blocks, new_blocks)
+        .map_err(|e| SwitchError::Failed(format!("reorganize: cannot store the blocks: {}", e)))?;
+    reorg_journal::write(&journal)
+        .map_err(|e| SwitchError::Failed(format!("reorganize: cannot write the journal: {}", e)))?;
+
+    // From here on the chain and the state change.
+    if let Err(step) = apply_new_branch(chain, ancestor_height, new_blocks) {
+        return Err(abort_switch(chain, original, &journal, step));
+    }
+
+    // The new branch is in place. Commit, then switch the block index.
+    journal.phase = Phase::Committed;
+    if let Err(e) = reorg_journal::write(&journal) {
+        let step = StepError::Failed(format!("reorganize: cannot write the commit record: {}", e));
+        return Err(abort_switch(chain, original, &journal, step));
+    }
+    // The journal is `Committed` now: if the status changes below fail, the
+    // state is at the new tip and the next start finishes the switch. The
+    // second attempt covers a transient error.
+    let mut switched = reorg_journal::set_statuses(&journal.old_branch, &journal.new_branch);
+    if switched.is_err() {
+        switched = reorg_journal::set_statuses(&journal.old_branch, &journal.new_branch);
+    }
+    if let Err(e) = switched {
+        return Err(fatal_switch(
+            chain,
+            format!("the block index could not be switched to the new branch: {}", e),
+        ));
+    }
+    if let Err(e) = reorg_journal::clear() {
+        return Err(fatal_switch(
+            chain,
+            format!("the reorganization journal could not be removed: {}", e),
+        ));
+    }
+    Ok(())
+}
+
+/// Roll back to the ancestor and apply the new blocks (no recovery here).
+fn apply_new_branch(
+    chain: &mut Blockchain,
+    ancestor_height: u64,
+    new_blocks: &[Block],
+) -> Result<(), StepError> {
+    rollback_inner(chain, ancestor_height)
+        .map_err(|e| StepError::Failed(format!("reorganize: state rollback failed: {}", e)))?;
+    for block in new_blocks {
+        // The state now reflects the parent of this block, so the
+        // per-transaction state checks (nonce and mature balance) can
+        // be run here against the correct state.
+        if let Err(e) =
+            validation::validate_block_transactions(chain, &block.transactions, block.index)
+        {
+            return Err(StepError::Rejected(format!(
+                "reorg block {} rejected: [{}] {}",
+                block.index, e.code, e.message
+            )));
+        }
+        if let Err(e) = apply_block_with_undo(chain, block) {
+            return Err(StepError::Failed(format!(
+                "failed to apply block {} after reorg: {}",
+                block.index, e
+            )));
+        }
+        chain.chain.push(block.clone());
+        chain.adjust_difficulty();
+    }
+    Ok(())
+}
+
+/// Halt the chain after a failure that could not be undone.
+fn fatal_switch(chain: &mut Blockchain, msg: String) -> SwitchError {
+    chain.raise_fault(&msg);
+    eprintln!("[reorg] FATAL: {}", msg);
+    SwitchError::Fatal(msg)
+}
+
+/// A step of the switch failed: go back to `original` and report the failure.
+/// Chain and state are restored and verified, the index is put back to the old
+/// chain, and only then the journal is removed. If any of it fails the node is
+/// halted and the journal is left for the next start.
+fn abort_switch(
+    chain: &mut Blockchain,
+    original: Vec<Block>,
+    journal: &crate::storage::reorg_journal::ReorgJournal,
+    step: StepError,
+) -> SwitchError {
+    use crate::storage::reorg_journal;
+    let reason = match &step {
+        StepError::Rejected(m) | StepError::Failed(m) => m.clone(),
+    };
+    if let Err(e) = restore_chain(chain, original) {
+        return fatal_switch(
+            chain,
+            format!("{}; the previous chain could not be restored: {}", reason, e),
+        );
+    }
+    // Old blocks are Active, new blocks are ValidFork. Normally nothing changes
+    // (the index is not touched before the commit); this repairs any drift.
+    if let Err(e) = reorg_journal::set_statuses(&journal.new_branch, &journal.old_branch) {
+        return fatal_switch(
+            chain,
+            format!("{}; the block index could not be restored: {}", reason, e),
+        );
+    }
+    if let Err(e) = reorg_journal::clear() {
+        return fatal_switch(
+            chain,
+            format!("{}; the reorganization journal could not be removed: {}", reason, e),
+        );
+    }
+    match step {
+        StepError::Rejected(m) => SwitchError::Rejected(m),
+        StepError::Failed(m) => SwitchError::Failed(m),
+    }
+}
+
+/// Stop the node because the chain is halted. Used by the callers that own the
+/// process (the P2P loop and the RPC server): the in-memory chain is not
+/// written to disk, and the next start repairs the data directory.
+pub fn halt_node(reason: &str) -> ! {
+    eprintln!("[node] FATAL: the chain, the state database and the block index may not agree any more.");
+    eprintln!("[node] {}", reason);
+    eprintln!("[node] The node stops now without saving. Start it again: the data directory is repaired from the block store and the reorganization journal.");
+    std::process::exit(1);
 }
 
 /// Rebuild the live state by replaying the block history from genesis
@@ -1231,56 +1570,21 @@ fn reorganize(chain: &mut Blockchain, sync_state: &mut SyncState) -> Result<(), 
         ));
     }
 
-    let original_chain = chain.chain.clone();
-
-    // Disconnect the old active blocks by applying their undo data in
-    // reverse order. The state is restored to the exact value it had
-    // after the ancestor block was applied.
-    rollback_to_height(chain, ancestor_block.index)
-        .map_err(|e| format!("reorganize: state rollback failed: {}", e))?;
-
-    // Demote the old active blocks above the ancestor.
-    let ancestor_index = ancestor_block.index as usize;
-    for old_block in original_chain[(ancestor_index + 1)..].iter() {
-        let _ = storage::set_block_status(&old_block.hash, BlockStatus::ValidFork);
-    }
-
-    // Apply the new branch.
-    for block in &new_branch {
-        // The state now reflects the parent of this block, so the
-        // per-transaction state checks (nonce and mature balance) can
-        // be run here against the correct state.
-        if let Err(e) =
-            validation::validate_block_transactions(chain, &block.transactions, block.index)
-        {
-            // The side branch is not consistent with the state that
-            // was rolled back to. Restore the original chain and state
-            // so that the node keeps operating on the active chain,
-            // then drop every block of the side branch from the pool
-            // so that the same reorganization is not attempted again
-            // on every subsequent block.
-            chain.chain = original_chain;
-            let _ = rebuild_state_to_height(chain, chain.chain.len() as u64 - 1);
+    // Roll back, apply the new branch and switch the block index, ALL OR
+    // NOTHING (see `switch_branch`): on a failure the original chain, state and
+    // block index are restored and verified before this function returns. The
+    // side chain pool is cleared after a plain failure so that the same
+    // reorganization is not attempted again on every subsequent block.
+    match switch_branch(chain, ancestor_block.index, &new_branch) {
+        Ok(()) => {}
+        Err(SwitchError::Rejected(m)) | Err(SwitchError::Failed(m)) => {
             sync_state.side_chain_pool.clear();
             sync_state.side_chain_order.clear();
-            return Err(format!(
-                "reorg block {} rejected: [{}] {}",
-                block.index, e.code, e.message
-            ));
+            return Err(m);
         }
-        if let Err(e) = apply_block_with_undo(chain, block) {
-            chain.chain = original_chain;
-            let _ = rebuild_state_to_height(chain, chain.chain.len() as u64 - 1);
-            sync_state.side_chain_pool.clear();
-            sync_state.side_chain_order.clear();
-            return Err(format!(
-                "failed to apply block {} after reorg: {}",
-                block.index, e
-            ));
-        }
-        chain.chain.push(block.clone());
-        chain.adjust_difficulty();
-        let _ = storage::set_block_status(&block.hash, BlockStatus::Active);
+        // Chain, state and index cannot be trusted any more: the chain is
+        // halted and the caller stops the node.
+        Err(SwitchError::Fatal(m)) => return Err(format!("FATAL: {}", m)),
     }
 
     // Rebuild the address list and mempool.

@@ -12,7 +12,7 @@ members = [
 
 [package]
 name = "xepay"
-version = "0.3.0"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
 description = "XEPAY (XEPC) node, CLI, and miner with Ed25519 signatures and auto key-rotation"

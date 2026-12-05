@@ -10,6 +10,7 @@
 pub mod account;
 pub mod block_index;
 pub mod block_store;
+pub mod reorg_journal;
 pub mod state;
 pub mod trie;
 pub mod undo;
@@ -141,6 +142,18 @@ pub fn load_chain() -> std::io::Result<Blockchain> {
 
     let store = BlockStore::open_default()
         .map_err(|e| Error::other(format!("failed to open block store: {}", e)))?;
+
+    // A reorganization that was cut short by a crash is finished or undone
+    // BEFORE the active chain is read from the index, so that the chain that is
+    // loaded is never a mix of the old and the new branch (see `reorg_journal`).
+    let interrupted_reorg = reorg_journal::recover(&store)
+        .map_err(|e| Error::other(format!("reorganization recovery failed: {}", e)))?;
+    if let Some(phase) = interrupted_reorg {
+        eprintln!(
+            "[node] an interrupted reorganization ({:?}) was recovered from its journal",
+            phase
+        );
+    }
 
     let mut blocks = store
         .all_blocks()
@@ -306,6 +319,7 @@ pub fn load_chain() -> std::io::Result<Blockchain> {
         mempool_timestamps: std::collections::HashMap::new(),
         addresses: Vec::new(),
         state,
+        fault: None,
     };
 
     // Populate the address list from the state snapshot and from the
@@ -379,6 +393,14 @@ pub fn load_chain() -> std::io::Result<Blockchain> {
     // atomic tip marker.
     let recovered = if reindex_requested {
         rebuild_state_from_blocks(&mut chain).map_err(|e| e.to_string())
+    } else if interrupted_reorg == Some(reorg_journal::Phase::Applying) {
+        // The crash came while the new branch was being applied: the state
+        // database can be at any point between the two branches, and the undo
+        // records are keyed by height only. It is rebuilt from the active
+        // blocks (every declared state root is verified on the way) instead
+        // of being trusted.
+        eprintln!("[node] rebuilding the state after an interrupted reorganization");
+        rebuild_state_upto(&mut chain, u64::MAX)
     } else {
         recover_state(&mut chain)
     };
@@ -638,7 +660,11 @@ fn recover_state(chain: &mut Blockchain) -> Result<(), String> {
             state_root: tip.state_root.clone(),
         };
         if chain.state.rollback_block(st.height, &new_tip)? {
-            return Ok(());
+            // The undo record is keyed by height: make sure that the state
+            // really is the state after the chain tip now.
+            if root_ok(chain, &new_tip) {
+                return Ok(());
+            }
         }
     }
     rebuild_state_upto(chain, u64::MAX)

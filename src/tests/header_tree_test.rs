@@ -148,3 +148,154 @@ fn an_empty_tree_has_no_path() {
     assert!(t.path_at_height(1).is_none());
     assert!(t.best_path().is_empty());
 }
+
+// ------------------------------------------------------------ capacity limit
+
+use xepay::p2p::header_tree::Admit;
+
+/// A straight branch `name`1..=`name`n with 10 work per header (header 1 hangs
+/// off the common block "root", which is at height 0).
+fn branch(name: &str, n: u64) -> Vec<Block> {
+    (1..=n).map(|i| hdr(name, i, i as u128 * 10)).collect()
+}
+
+/// Insert a connected batch the way the node does: stop at the first refusal.
+fn feed(t: &mut HeaderTree, batch: Vec<Block>, max: usize, floor: u64) -> (usize, Option<Admit>) {
+    let mut added = 0;
+    for h in batch {
+        match t.insert_bounded(h, max, floor) {
+            Admit::Added => added += 1,
+            Admit::Known => {}
+            other => return (added, Some(other)),
+        }
+    }
+    (added, None)
+}
+
+#[test]
+fn the_tree_can_be_filled_exactly_to_its_capacity() {
+    let mut t = HeaderTree::new();
+    let (added, stop) = feed(&mut t, branch("A", 10), 10, 0);
+    assert_eq!((added, stop), (10, None));
+    assert_eq!(t.len(), 10);
+    t.refresh_best();
+    assert_connected(&t.best_path());
+}
+
+#[test]
+fn a_batch_larger_than_the_room_left_is_cut_at_the_capacity() {
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 6), 10, 0);
+    t.refresh_best();
+    // 8 more headers of the same branch, but only 4 places are free, and
+    // nothing can be pruned (all are on the best path above the floor).
+    let more: Vec<Block> = (7..=14).map(|i| hdr("A", i, i as u128 * 10)).collect();
+    let (added, stop) = feed(&mut t, more, 10, 0);
+    assert_eq!(added, 4);
+    assert_eq!(stop, Some(Admit::Full));
+    assert_eq!(t.len(), 10); // never above the capacity
+    t.refresh_best();
+    let path = t.best_path();
+    assert_connected(&path);
+    assert_eq!(path.len(), 10);
+    assert_eq!(path.last().unwrap().hash, "A10");
+}
+
+#[test]
+fn a_refused_batch_leaves_the_existing_tree_untouched() {
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 10), 10, 0);
+    t.refresh_best();
+    let before = hashes(&t.best_path());
+    // A side branch cannot get in either: no header of the best path may go.
+    let (added, stop) = feed(&mut t, branch("B", 5), 10, 0);
+    assert_eq!(added, 0);
+    assert_eq!(stop, Some(Admit::Full));
+    assert_eq!(t.len(), 10);
+    t.refresh_best();
+    assert_eq!(hashes(&t.best_path()), before);
+    assert!(!t.contains("B1"));
+}
+
+#[test]
+fn headers_below_our_own_height_make_room_and_syncing_goes_on() {
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 10), 10, 0);
+    t.refresh_best();
+    // Our chain has caught up to height 6: A1..A6 are not needed any more.
+    let more: Vec<Block> = (11..=14).map(|i| hdr("A", i, i as u128 * 10)).collect();
+    let (added, stop) = feed(&mut t, more, 10, 6);
+    assert_eq!((added, stop), (4, None));
+    assert!(t.len() <= 10);
+    t.refresh_best();
+    let path = t.best_path();
+    // The best path is connected and ends at the new tip.
+    for w in path.windows(2) {
+        assert_eq!(w[1].previous_hash, w[0].hash);
+    }
+    assert_eq!(path.last().unwrap().hash, "A14");
+    // Everything above the floor is still there, and the downloader can look
+    // headers up by height.
+    for h in 7..=14u64 {
+        assert!(t.path_at_height(h).is_some(), "height {} is missing", h);
+    }
+    assert!(t.path_at_height(3).is_none());
+}
+
+#[test]
+fn side_branches_are_pruned_before_the_best_path() {
+    let mut t = HeaderTree::new();
+    feed(&mut t, branch("A", 6), 12, 0);
+    feed(&mut t, branch("B", 4), 12, 0); // lighter side branch: 6 + 4 = 10
+    feed(&mut t, branch("C", 2), 12, 0); // 12 headers: full
+    t.refresh_best();
+    assert_eq!(t.len(), 12);
+    let best_before = hashes(&t.best_path());
+    assert_eq!(best_before, ["A1", "A2", "A3", "A4", "A5", "A6"]);
+
+    // Two more headers of the best branch: the side branches have to give way.
+    let more: Vec<Block> = (7..=8).map(|i| hdr("A", i, i as u128 * 10)).collect();
+    let (added, stop) = feed(&mut t, more, 12, 0);
+    assert_eq!((added, stop), (2, None));
+    assert!(t.len() <= 12);
+    t.refresh_best();
+    let path = t.best_path();
+    assert_connected(&path);
+    assert_eq!(path.len(), 8); // the best path lost nothing
+    // No header is left without its parent.
+    for h in ["B1", "B2", "B3", "B4", "C1", "C2"] {
+        if let Some(b) = t.get(h) {
+            let p = &b.previous_hash;
+            assert!(p == "root" || t.contains(p), "{} lost its parent {}", h, p);
+        }
+    }
+}
+
+#[test]
+fn a_header_whose_parent_is_gone_is_not_stored() {
+    let mut t = HeaderTree::new();
+    // A10 is far above the floor (0) and its parent A9 is not in the tree.
+    assert_eq!(
+        t.insert_bounded(hdr("A", 10, 100), 100, 0),
+        Admit::Disconnected
+    );
+    assert!(t.is_empty());
+    // Directly above our own chain it is fine: the parent is one of our blocks.
+    assert_eq!(t.insert_bounded(hdr("A", 7, 70), 100, 6), Admit::Added);
+    assert_eq!(t.insert_bounded(hdr("A", 7, 70), 100, 6), Admit::Known);
+}
+
+#[test]
+fn pruning_never_changes_what_the_best_branch_is() {
+    let mut t = two_branches(); // A is the heavier branch, 12 headers
+    let best = hashes(&t.best_path());
+    let removed = t.prune_to(7, 0);
+    assert_eq!(removed, 5);
+    assert_eq!(t.len(), 7);
+    assert_eq!(hashes(&t.best_path()), best);
+    // Nothing to do when the tree already fits.
+    assert_eq!(t.prune_to(100, 0), 0);
+    // Even a target that cannot be reached keeps the best path.
+    t.prune_to(0, 0);
+    assert_eq!(hashes(&t.best_path()), best);
+}

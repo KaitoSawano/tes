@@ -1227,6 +1227,10 @@ impl RpcHandler {
             if chain.chain.iter().any(|b| b.hash == block.previous_hash) {
                 println!("[rpc] submitblock: potential reorg detected, calling handle_reorg");
                 let result = crate::p2p::sync::SyncState::handle_reorg(&mut chain, block.clone());
+                // A reorganization that failed and could not be undone halts the node.
+                if let Some(reason) = chain.fault() {
+                    crate::p2p::sync::halt_node(reason);
+                }
                 drop(chain);
                 return match result {
                     Ok(_) => {

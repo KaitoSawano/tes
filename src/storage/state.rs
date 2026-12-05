@@ -443,6 +443,11 @@ impl StateDB {
             Some(v) => bincode::deserialize(&v).map_err(|e| e.to_string())?,
             None => return Ok(false),
         };
+        // The record must be the one written for this height. A record that
+        // claims another height is not used (the caller rebuilds the state).
+        if undo.height != height {
+            return Ok(false);
+        }
         let mut batch = WriteBatch::new();
         for e in &undo.entries {
             let key = Self::address_key(&e.address);
@@ -478,6 +483,26 @@ impl StateDB {
             trie.remove(&pk_leaf_key(addr));
         }
         Ok(true)
+    }
+
+    /// Like `rollback_block`, but only when the tip marker of the state says
+    /// that the state is exactly after block `hash` at `height`. Undo data is
+    /// stored by height, not by block hash: after a branch switch the record
+    /// at a height can belong to another block than the one being disconnected.
+    /// If the state is not at that block nothing is changed and `Ok(false)` is
+    /// returned, which makes the caller rebuild the state from the block
+    /// history instead of applying an undo record that does not fit.
+    pub fn rollback_block_checked(
+        &mut self,
+        height: u64,
+        hash: &str,
+        new_tip: &StateTip,
+    ) -> Result<bool, String> {
+        match self.tip() {
+            Some(t) if t.height == height && t.hash == hash => {}
+            _ => return Ok(false),
+        }
+        self.rollback_block(height, new_tip)
     }
 
     fn address_key(address: &str) -> Vec<u8> {

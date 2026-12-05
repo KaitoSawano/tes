@@ -457,6 +457,12 @@ pub struct Blockchain {
     pub mempool_timestamps: std::collections::HashMap<String, u64>,
     pub addresses: Vec<String>,
     pub state: StateDB,
+    /// Set when the chain, the state database and the block index may no
+    /// longer agree (a failed reorganization that could not be undone). A
+    /// faulted chain refuses every block and transaction; the node stops and
+    /// repairs itself from the block store and the reorganization journal
+    /// at the next start.
+    pub fault: Option<String>,
 }
 
 impl Blockchain {
@@ -492,6 +498,20 @@ impl Blockchain {
             mempool_timestamps: std::collections::HashMap::new(),
             addresses: vec!["GENESIS".to_string()],
             state,
+            fault: None,
+        }
+    }
+
+    /// Why this chain is halted, if it is (see the `fault` field).
+    pub fn fault(&self) -> Option<&str> {
+        self.fault.as_deref()
+    }
+
+    /// Halt the chain: from now on blocks and transactions are refused. The
+    /// first reason is kept.
+    pub fn raise_fault(&mut self, reason: &str) {
+        if self.fault.is_none() {
+            self.fault = Some(reason.to_string());
         }
     }
 
@@ -1007,6 +1027,9 @@ impl Blockchain {
 
     /// Try to put `tx` into the mempool and say WHY when it is refused.
     pub fn add_transaction_checked(&mut self, tx: Transaction) -> Result<(), String> {
+        if let Some(f) = &self.fault {
+            return Err(format!("node halted, chain state is inconsistent: {}", f));
+        }
         self.evict_expired_transactions();
 
         // SECURITY FIX: coinbase / genesis transactions must never enter the
@@ -1218,6 +1241,9 @@ impl Blockchain {
     /// state on disk and in memory is untouched, so a bad block or a
     /// crash can never leave a half-applied state.
     pub fn connect_block(&mut self, block: &Block) -> Result<(), String> {
+        if let Some(f) = &self.fault {
+            return Err(format!("node halted, chain state is inconsistent: {}", f));
+        }
         // Uncles must descend from this very chain. Every path that connects a
         // block (mining, sync, reorganization, reindex) passes here.
         validation::rule_block_uncle_ancestry(self, block).map_err(|e| e.to_string())?;

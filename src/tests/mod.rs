@@ -27,6 +27,7 @@ mod mempool_overdraft_test;
 mod message_test;
 mod pow_test;
 mod rpc_auth_test;
+mod reorg_recovery_test;
 mod rpc_hardening_test;
 mod security_hardening_test;
 mod sendtoaddress_test;
