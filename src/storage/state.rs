@@ -845,7 +845,8 @@ mod arithmetic_tests {
     fn a_balance_that_covers_amount_and_fee_exactly_is_enough() {
         let mut from = account(1_000 + 10, 7);
         let mut to = account(5, 0);
-        apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1_000, 10, 7, 1).expect("exact fit");
+        apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1_000, 10, 7, 1)
+            .expect("exact fit");
         assert_eq!(from.balance, 0);
         assert_eq!(from.nonce, 8);
         assert_eq!(to.balance, 1_005);
@@ -855,7 +856,8 @@ mod arithmetic_tests {
     fn one_unit_too_little_is_an_insufficient_balance_error() {
         let mut from = account(1_000 + 10 - 1, 0);
         let mut to = account(0, 0);
-        let e = apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1_000, 10, 0, 1).unwrap_err();
+        let e =
+            apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1_000, 10, 0, 1).unwrap_err();
         assert!(e.contains("insufficient"), "{}", e);
     }
 
@@ -863,7 +865,8 @@ mod arithmetic_tests {
     fn amount_plus_fee_that_overflows_is_an_error() {
         let mut from = account(u64::MAX, 0);
         let mut to = account(0, 0);
-        let e = apply_tx_to_account(&mut from, Some(&mut to), "a", "b", u64::MAX, 1, 0, 1).unwrap_err();
+        let e =
+            apply_tx_to_account(&mut from, Some(&mut to), "a", "b", u64::MAX, 1, 0, 1).unwrap_err();
         assert!(e.contains("overflow"), "{}", e);
     }
 
@@ -871,7 +874,8 @@ mod arithmetic_tests {
     fn a_nonce_at_the_maximum_cannot_be_incremented() {
         let mut from = account(100, u64::MAX);
         let mut to = account(0, 0);
-        let e = apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1, 0, u64::MAX, 1).unwrap_err();
+        let e =
+            apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1, 0, u64::MAX, 1).unwrap_err();
         assert!(e.contains("nonce overflow"), "{}", e);
     }
 

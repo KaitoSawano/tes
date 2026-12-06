@@ -103,17 +103,29 @@ fn a_transaction_that_went_into_the_block_is_removed_as_confirmed() {
 
         chain.mine_pending().expect("a block");
         assert!(
-            chain.chain.last().unwrap().transactions.iter().any(|t| t.txid == tx.txid),
+            chain
+                .chain
+                .last()
+                .unwrap()
+                .transactions
+                .iter()
+                .any(|t| t.txid == tx.txid),
             "the block contains the transaction"
         );
-        assert!(chain.mempool.is_empty(), "a confirmed transaction leaves the mempool");
+        assert!(
+            chain.mempool.is_empty(),
+            "a confirmed transaction leaves the mempool"
+        );
         assert_eq!(chain.nonce_of(&w.from), 1);
 
         // The same transaction shows up again (a peer relays it): the cleanup
         // names it as confirmed by the tip, not as "unusable".
         chain.mempool.push(tx.clone());
         let removed = chain.prune_mempool_with_reasons();
-        assert_eq!(removed, vec![(tx.txid.clone(), PruneReason::AlreadyConfirmed)]);
+        assert_eq!(
+            removed,
+            vec![(tx.txid.clone(), PruneReason::AlreadyConfirmed)]
+        );
         assert!(chain.mempool.is_empty());
     });
 }
@@ -141,7 +153,10 @@ fn valid_pending_transactions_of_every_sender_stay() {
         // two valid entries of `b`, with consecutive nonces, stay.
         set_account(&mut chain, &a.kp, &a.from, 899_000_000, 1);
         let removed = chain.prune_mempool_with_reasons();
-        assert_eq!(removed, vec![(a0.txid.clone(), PruneReason::NonceAlreadyUsed)]);
+        assert_eq!(
+            removed,
+            vec![(a0.txid.clone(), PruneReason::NonceAlreadyUsed)]
+        );
         assert_eq!(txids(&chain), vec![b0.txid.clone(), b1.txid.clone()]);
     });
 }
@@ -162,8 +177,14 @@ fn consecutive_nonces_are_not_removed_by_mistake() {
         // Nonce 0 was mined: only that one goes, 1 and 2 are next in line.
         set_account(&mut chain, &w.kp, &w.from, 899_000_000, 1);
         let removed = chain.prune_mempool_with_reasons();
-        assert_eq!(removed, vec![(txs[0].txid.clone(), PruneReason::NonceAlreadyUsed)]);
-        assert_eq!(txids(&chain), vec![txs[1].txid.clone(), txs[2].txid.clone()]);
+        assert_eq!(
+            removed,
+            vec![(txs[0].txid.clone(), PruneReason::NonceAlreadyUsed)]
+        );
+        assert_eq!(
+            txids(&chain),
+            vec![txs[1].txid.clone(), txs[2].txid.clone()]
+        );
     });
 }
 
@@ -233,7 +254,11 @@ fn several_blocks_in_a_row_leave_the_mempool_and_the_state_consistent() {
             chain.add_transaction_checked(tx.clone()).expect("accepted");
             chain.mine_pending().expect("a block");
             paid += 100_000_000 + FEE;
-            assert!(chain.mempool.is_empty(), "block {}: the mempool is empty", n + 1);
+            assert!(
+                chain.mempool.is_empty(),
+                "block {}: the mempool is empty",
+                n + 1
+            );
             assert_eq!(chain.nonce_of(&w.from), n + 1);
             // A confirmed transaction does not come back through admission.
             assert!(chain.add_transaction_checked(tx).is_err());
@@ -308,11 +333,19 @@ fn a_reorganization_that_changes_nothing_keeps_every_pending_transaction() {
         let t1 = signed(&a, &to, 100_000_000, 1);
         chain.add_transaction_checked(t0.clone()).expect("t0");
         chain.add_transaction_checked(t1.clone()).expect("t1");
-        let before: Vec<(String, u64)> = chain.mempool.iter().map(|t| (t.txid.clone(), t.nonce)).collect();
+        let before: Vec<(String, u64)> = chain
+            .mempool
+            .iter()
+            .map(|t| (t.txid.clone(), t.nonce))
+            .collect();
 
         let (admitted, tried) = chain.requeue_after_reorg(&[]);
         assert_eq!((admitted, tried), (2, 2));
-        let after: Vec<(String, u64)> = chain.mempool.iter().map(|t| (t.txid.clone(), t.nonce)).collect();
+        let after: Vec<(String, u64)> = chain
+            .mempool
+            .iter()
+            .map(|t| (t.txid.clone(), t.nonce))
+            .collect();
         assert_eq!(before, after);
     });
 }
@@ -326,7 +359,13 @@ fn a_reorganization_that_changes_nothing_keeps_every_pending_transaction() {
 // entries is broken: they have the right nonce but can never be mined.
 
 /// Write the account of `from` with an explicit active auth hash.
-fn set_account_with_auth(chain: &mut Blockchain, from: &str, balance: u64, nonce: u64, auth: &[u8]) {
+fn set_account_with_auth(
+    chain: &mut Blockchain,
+    from: &str,
+    balance: u64,
+    nonce: u64,
+    auth: &[u8],
+) {
     chain
         .state
         .update_account(
@@ -346,13 +385,22 @@ fn set_account_with_auth(chain: &mut Blockchain, from: &str, balance: u64, nonce
 /// The auth hash of key number `n` of the wallet.
 fn key_hash(w: &Wallet, n: u64) -> Vec<u8> {
     let key = w.kp.key_at(n).expect("key");
-    address::pubkey_hash20(&key.public_key).expect("hash").to_vec()
+    address::pubkey_hash20(&key.public_key)
+        .expect("hash")
+        .to_vec()
 }
 
 /// A valid transaction signed with key number `key_no` that announces `next`
 /// as the following key (`Transaction::sign` always uses key `nonce` and
 /// announces key `nonce + 1`).
-fn signed_with_key(w: &Wallet, to: &str, amount: u64, nonce: u64, key_no: u64, next: &[u8]) -> Transaction {
+fn signed_with_key(
+    w: &Wallet,
+    to: &str,
+    amount: u64,
+    nonce: u64,
+    key_no: u64,
+    next: &[u8],
+) -> Transaction {
     let mut tx = Transaction::new(&w.from, to, amount, FEE, nonce);
     let current = w.kp.key_at(key_no).expect("key");
     tx.public_key = current.public_key.clone();
@@ -379,14 +427,20 @@ fn two_consecutive_rotating_transactions_both_stay() {
         let t0 = signed(&w, &to, 100_000_000, 0); // key 0, announces key 1
         let t1 = signed(&w, &to, 100_000_000, 1); // key 1, announces key 2
         chain.add_transaction_checked(t0.clone()).expect("t0");
-        chain.add_transaction_checked(t1.clone()).expect("t1 follows the key announced by t0");
+        chain
+            .add_transaction_checked(t1.clone())
+            .expect("t1 follows the key announced by t0");
 
         assert!(chain.prune_mempool_with_reasons().is_empty());
         assert_eq!(txids(&chain), vec![t0.txid.clone(), t1.txid.clone()]);
 
         // t0 is mined: the account now expects key 1, which is what t1 presents.
         chain.mine_pending().expect("a block");
-        assert_eq!(chain.nonce_of(&w.from), 2, "both were mined in the same block");
+        assert_eq!(
+            chain.nonce_of(&w.from),
+            2,
+            "both were mined in the same block"
+        );
     });
 }
 
@@ -405,8 +459,15 @@ fn the_next_transaction_stays_after_the_block_confirmed_its_predecessor() {
         // The block confirmed t0: nonce 1, active auth hash = the key t0 announced.
         set_account_with_auth(&mut chain, &w.from, 899_000_000, 1, &t0.next_auth_hash);
         let removed = chain.prune_mempool_with_reasons();
-        assert_eq!(removed, vec![(t0.txid.clone(), PruneReason::NonceAlreadyUsed)]);
-        assert_eq!(txids(&chain), vec![t1.txid.clone()], "t1 uses the correct key and stays");
+        assert_eq!(
+            removed,
+            vec![(t0.txid.clone(), PruneReason::NonceAlreadyUsed)]
+        );
+        assert_eq!(
+            txids(&chain),
+            vec![t1.txid.clone()],
+            "t1 uses the correct key and stays"
+        );
     });
 }
 
@@ -431,7 +492,13 @@ fn a_block_that_rotated_to_another_key_drops_the_entries_built_on_the_old_key() 
         chain.mempool.push(t2.clone());
 
         // State after the block: nonce 1, active key = what t0_other announced.
-        set_account_with_auth(&mut chain, &w.from, 1_000_000_000 - 20_000_000 - FEE, 1, &t0_other.next_auth_hash);
+        set_account_with_auth(
+            &mut chain,
+            &w.from,
+            1_000_000_000 - 20_000_000 - FEE,
+            1,
+            &t0_other.next_auth_hash,
+        );
 
         let removed = chain.prune_mempool_with_reasons();
         assert_eq!(
@@ -466,9 +533,18 @@ fn entries_that_present_the_key_the_new_block_announced_stay() {
             chain.mempool.push(t.clone());
         }
 
-        set_account_with_auth(&mut chain, &w.from, 1_000_000_000 - 20_000_000 - FEE, 1, &t0_other.next_auth_hash);
+        set_account_with_auth(
+            &mut chain,
+            &w.from,
+            1_000_000_000 - 20_000_000 - FEE,
+            1,
+            &t0_other.next_auth_hash,
+        );
         let removed = chain.prune_mempool_with_reasons();
-        assert_eq!(removed, vec![(t0.txid.clone(), PruneReason::NonceAlreadyUsed)]);
+        assert_eq!(
+            removed,
+            vec![(t0.txid.clone(), PruneReason::NonceAlreadyUsed)]
+        );
         assert_eq!(
             txids(&chain),
             vec![t1.txid.clone(), t2.txid.clone()],
@@ -522,7 +598,13 @@ fn cleanup_after_a_key_change_does_not_touch_other_senders() {
             chain.mempool.push(t.clone());
         }
         let a_other = signed_announcing(&a, &to, 20_000_000, 0, &key_hash(&a, 50));
-        set_account_with_auth(&mut chain, &a.from, 1_000_000_000 - 20_000_000 - FEE, 1, &a_other.next_auth_hash);
+        set_account_with_auth(
+            &mut chain,
+            &a.from,
+            1_000_000_000 - 20_000_000 - FEE,
+            1,
+            &a_other.next_auth_hash,
+        );
 
         let removed = chain.prune_mempool_with_reasons();
         assert_eq!(
@@ -532,7 +614,11 @@ fn cleanup_after_a_key_change_does_not_touch_other_senders() {
                 (a1.txid.clone(), PruneReason::AuthHashMismatch),
             ]
         );
-        assert_eq!(txids(&chain), vec![b0.txid.clone(), b1.txid.clone()], "the other sender is untouched");
+        assert_eq!(
+            txids(&chain),
+            vec![b0.txid.clone(), b1.txid.clone()],
+            "the other sender is untouched"
+        );
     });
 }
 
@@ -548,7 +634,10 @@ fn an_entry_with_a_key_the_account_does_not_expect_is_removed_at_the_expected_no
         set_account_with_auth(&mut chain, &a.from, 1_000_000_000, 0, &key_hash(&a, 9));
         chain.mempool.push(bad.clone());
         let removed = chain.prune_mempool_with_reasons();
-        assert_eq!(removed, vec![(bad.txid.clone(), PruneReason::AuthHashMismatch)]);
+        assert_eq!(
+            removed,
+            vec![(bad.txid.clone(), PruneReason::AuthHashMismatch)]
+        );
         assert!(chain.mempool.is_empty());
     });
 }

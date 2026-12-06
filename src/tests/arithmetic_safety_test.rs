@@ -63,8 +63,18 @@ fn the_reward_drops_by_exactly_ten_percent_at_every_era() {
     for era in 0..40u64 {
         let first = era * interval;
         let last = first + interval - 1;
-        assert_eq!(Blockchain::calculate_reward(first), expected, "first block of era {}", era);
-        assert_eq!(Blockchain::calculate_reward(last), expected, "last block of era {}", era);
+        assert_eq!(
+            Blockchain::calculate_reward(first),
+            expected,
+            "first block of era {}",
+            era
+        );
+        assert_eq!(
+            Blockchain::calculate_reward(last),
+            expected,
+            "last block of era {}",
+            era
+        );
         // Rounded down at every step, with integers only.
         expected = expected * spec::REWARD_REDUCTION_NUMERATOR / spec::REWARD_REDUCTION_DENOMINATOR;
     }
@@ -152,7 +162,10 @@ fn uncle_rewards_are_paid_out_of_the_subsidy_and_create_no_extra_coins() {
         let miner = validation::expected_block_reward(&b).expect("reward");
         assert_eq!(miner, subsidy - paid + fees);
         // Miner net + uncle miners = subsidy + fees: no coin beyond the subsidy.
-        assert_eq!(u128::from(miner) + u128::from(paid), u128::from(subsidy) + u128::from(fees));
+        assert_eq!(
+            u128::from(miner) + u128::from(paid),
+            u128::from(subsidy) + u128::from(fees)
+        );
     }
     // More uncles than the divisor would pay out more than the subsidy: refused.
     let mut too_many = block_with(10, subsidy, 0, 0);
@@ -193,12 +206,29 @@ fn cumulative_chainwork_that_overflows_is_an_error() {
     let work = Block::compute_work(START);
     assert!(work >= 1);
     // The miner side: no block can be built on top of a chainwork at the limit.
-    let e = Block::new_for(1, "p".to_string(), 0, 0, START, Vec::new(), "m".to_string(), u128::MAX)
-        .expect_err("overflow must be an error");
+    let e = Block::new_for(
+        1,
+        "p".to_string(),
+        0,
+        0,
+        START,
+        Vec::new(),
+        "m".to_string(),
+        u128::MAX,
+    )
+    .expect_err("overflow must be an error");
     assert!(e.contains("chainwork"), "{}", e);
-    assert!(
-        Block::new_for(1, "p".to_string(), 0, 0, START, Vec::new(), "m".to_string(), 0).is_ok()
-    );
+    assert!(Block::new_for(
+        1,
+        "p".to_string(),
+        0,
+        0,
+        START,
+        Vec::new(),
+        "m".to_string(),
+        0
+    )
+    .is_ok());
 
     // The validation side says the same, and the exact limit is still fine.
     let mut prev = Block::genesis();
@@ -257,7 +287,9 @@ fn mining_on_a_tip_with_the_largest_index_is_an_error() {
     with_temp_datadir(|| {
         let mut chain = Blockchain::new();
         chain.chain.last_mut().unwrap().index = u64::MAX;
-        let e = chain.mine_pending().expect_err("no block can follow index u64::MAX");
+        let e = chain
+            .mine_pending()
+            .expect_err("no block can follow index u64::MAX");
         assert!(e.contains("overflow"), "{}", e);
     });
 }
@@ -269,7 +301,11 @@ fn the_download_window_survives_a_peer_that_claims_the_largest_height() {
     sync.best_known_height = u64::MAX; // `best_known_height + 1` wrapped to 0
     let (start, end) = sync.download_window_from(10);
     assert_eq!(start, 10);
-    assert_eq!(end, 10 + BLOCK_DOWNLOAD_WINDOW, "the window is still one window long");
+    assert_eq!(
+        end,
+        10 + BLOCK_DOWNLOAD_WINDOW,
+        "the window is still one window long"
+    );
 
     // A start at the very end of the range gives an empty window, not a wrap.
     let (start, end) = sync.download_window_from(u64::MAX);
@@ -311,7 +347,10 @@ fn the_immature_balance_adds_up_without_wrapping() {
         let kp = KeyPair::generate().expect("keypair");
         let addr = address::address_from_public_key(&kp.public_key).expect("address");
         let now = 100u64;
-        assert!(rules::coinbase_maturity_at(now) > 0, "rewards must take time to mature");
+        assert!(
+            rules::coinbase_maturity_at(now) > 0,
+            "rewards must take time to mature"
+        );
         // Two entries that are both still immature. Their sum does not fit u64:
         // `sum()` panicked (debug) or wrapped to 4 (release).
         let mut immature = BTreeMap::new();
@@ -352,7 +391,12 @@ fn maturity_for_tests() -> u64 {
     let m = rules::coinbase_maturity_at(100);
     assert!(m > 0, "rewards must take time to mature");
     for h in [0, 100, 100 + m - 1, 100 + m, 101 + m] {
-        assert_eq!(rules::coinbase_maturity_at(h), m, "one maturity expected at height {}", h);
+        assert_eq!(
+            rules::coinbase_maturity_at(h),
+            m,
+            "one maturity expected at height {}",
+            h
+        );
     }
     m
 }
@@ -419,7 +463,10 @@ fn the_largest_valid_balance_is_reported_exactly() {
         let reward = spec::MAX_SUPPLY / 3;
         // All the coins of the chain on one account: part spendable, part matured now.
         let addr = account_with(&mut chain, spec::MAX_SUPPLY - reward, &[(100, reward)]);
-        assert_eq!(chain.state.mature_balance_at(&addr, 100 + m), spec::MAX_SUPPLY);
+        assert_eq!(
+            chain.state.mature_balance_at(&addr, 100 + m),
+            spec::MAX_SUPPLY
+        );
         assert_eq!(chain.state.balance_of(&addr), spec::MAX_SUPPLY);
         assert_eq!(chain.state.immature_balance_of(&addr, 100 + m), 0);
     });
@@ -439,7 +486,10 @@ fn a_mature_balance_that_would_overflow_saturates_and_never_wraps() {
         assert_eq!(chain.state.mature_balance_at(&addr, 100 + m), u64::MAX);
         assert_eq!(chain.state.balance_of(&addr), u64::MAX);
         // The views are read-only: the stored account is unchanged.
-        assert_eq!(chain.state.get_account(&addr).unwrap().unwrap().balance, u64::MAX - 2);
+        assert_eq!(
+            chain.state.get_account(&addr).unwrap().unwrap().balance,
+            u64::MAX - 2
+        );
     });
 }
 

@@ -66,7 +66,10 @@ fn a_heavier_competitor_is_stored_downloaded_and_wins_the_chain_selection() {
         switch_branch(&mut chain, 1, &ours[2..]).expect("back to our branch");
         assert_eq!(chain.height(), 3);
         let our_work = chain.total_chainwork();
-        assert!(rival[3].chainwork > our_work, "the competitor must have more work");
+        assert!(
+            rival[3].chainwork > our_work,
+            "the competitor must have more work"
+        );
 
         // The header tree is full of a LIGHT branch on top of our tip: six
         // headers whose work grows up to half of what the competitor will have.
@@ -75,11 +78,14 @@ fn a_heavier_competitor_is_stored_downloaded_and_wins_the_chain_selection() {
         let mut t = HeaderTree::new();
         let max = 6usize;
         {
-            let in_chain = |h: u64, hash: &str| {
-                chain.chain.get(h as usize).is_some_and(|b| b.hash == hash)
-            };
+            let in_chain =
+                |h: u64, hash: &str| chain.chain.get(h as usize).is_some_and(|b| b.hash == hash);
             for k in 0..6u64 {
-                let parent = if k == 0 { ours[3].hash.clone() } else { format!("J{}", 3 + k) };
+                let parent = if k == 0 {
+                    ours[3].hash.clone()
+                } else {
+                    format!("J{}", 3 + k)
+                };
                 let h = header("J", 4 + k, &parent, our_work + (k as u128 + 1) * step);
                 assert_eq!(t.insert_bounded(h, max, &in_chain), Admit::Added);
             }
@@ -105,8 +111,7 @@ fn a_heavier_competitor_is_stored_downloaded_and_wins_the_chain_selection() {
             // Every stored header is connected to the tree or to our chain.
             for b in t.all_headers() {
                 assert!(
-                    t.contains(&b.previous_hash)
-                        || in_chain(b.index - 1, &b.previous_hash),
+                    t.contains(&b.previous_hash) || in_chain(b.index - 1, &b.previous_hash),
                     "{} lost its parent",
                     b.hash
                 );
@@ -119,13 +124,15 @@ fn a_heavier_competitor_is_stored_downloaded_and_wins_the_chain_selection() {
             path.iter().map(|b| b.hash.clone()).collect::<Vec<_>>(),
             rival.iter().map(|b| b.hash.clone()).collect::<Vec<_>>()
         );
-        assert!(t.path_tip().unwrap().chainwork > our_work, "the downloader follows it");
+        assert!(
+            t.path_tip().unwrap().chainwork > our_work,
+            "the downloader follows it"
+        );
 
         // The downloader asks for blocks from the first one we do not hold,
         // which is below our height, and it finds each header by height.
-        let in_chain = |h: u64, hash: &str| {
-            chain.chain.get(h as usize).is_some_and(|b| b.hash == hash)
-        };
+        let in_chain =
+            |h: u64, hash: &str| chain.chain.get(h as usize).is_some_and(|b| b.hash == hash);
         assert_eq!(t.first_missing_height(&in_chain), Some(2));
         let mut sync = SyncState::new();
         sync.best_known_height = 5;
@@ -135,7 +142,10 @@ fn a_heavier_competitor_is_stored_downloaded_and_wins_the_chain_selection() {
             let hdr = t.path_at_height(h).expect("a header for every height");
             assert_eq!(hdr.hash, rival[(h - 2) as usize].hash);
             // At height 2 and 3 we hold OTHER blocks, so these are downloaded.
-            assert_ne!(chain.chain.get(h as usize).map(|b| b.hash.clone()), Some(hdr.hash.clone()));
+            assert_ne!(
+                chain.chain.get(h as usize).map(|b| b.hash.clone()),
+                Some(hdr.hash.clone())
+            );
         }
 
         // The blocks arrive and go through the normal chain selection: the
@@ -149,9 +159,14 @@ fn a_heavier_competitor_is_stored_downloaded_and_wins_the_chain_selection() {
             );
         }
         assert!(
-            outcomes.iter().any(|o| matches!(o, BlockOutcome::Reorganized)),
+            outcomes
+                .iter()
+                .any(|o| matches!(o, BlockOutcome::Reorganized)),
             "no reorganization happened: {:?}",
-            outcomes.iter().map(|o| format!("{:?}", o)).collect::<Vec<_>>()
+            outcomes
+                .iter()
+                .map(|o| format!("{:?}", o))
+                .collect::<Vec<_>>()
         );
         assert_eq!(chain.height(), 5);
         assert_eq!(chain.chain[5].hash, rival[3].hash);

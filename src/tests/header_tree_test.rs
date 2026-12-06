@@ -157,7 +157,8 @@ use xepay::p2p::header_tree::Admit;
 /// at height 0 and, if `upto` > 0, the blocks `<branch>1..=<branch><upto>`.
 fn chain_of(branch: &'static str, upto: u64) -> impl Fn(u64, &str) -> bool {
     move |h, hash| {
-        (h == 0 && hash == "root") || ((1..=upto).contains(&h) && hash == format!("{}{}", branch, h))
+        (h == 0 && hash == "root")
+            || ((1..=upto).contains(&h) && hash == format!("{}{}", branch, h))
     }
 }
 
@@ -219,7 +220,12 @@ fn a_batch_larger_than_the_room_left_is_cut_at_the_capacity() {
 /// holds more than `max` headers, and the best path is one connected chain that
 /// `path_at_height` agrees with. Call `refresh_best` first.
 fn assert_consistent(t: &HeaderTree, max: usize, in_chain: &dyn Fn(u64, &str) -> bool) {
-    assert!(t.len() <= max, "{} headers, the capacity is {}", t.len(), max);
+    assert!(
+        t.len() <= max,
+        "{} headers, the capacity is {}",
+        t.len(),
+        max
+    );
     for b in t.all_headers() {
         let parent_ok = t.contains(&b.previous_hash)
             || (b.index > 0 && in_chain(b.index - 1, &b.previous_hash));
@@ -231,9 +237,15 @@ fn assert_consistent(t: &HeaderTree, max: usize, in_chain: &dyn Fn(u64, &str) ->
         assert_eq!(w[1].index, w[0].index + 1);
     }
     for b in &path {
-        assert_eq!(t.path_at_height(b.index).map(|x| x.hash.clone()), Some(b.hash.clone()));
+        assert_eq!(
+            t.path_at_height(b.index).map(|x| x.hash.clone()),
+            Some(b.hash.clone())
+        );
     }
-    assert_eq!(t.path_tip().map(|b| b.hash.clone()), path.last().map(|b| b.hash.clone()));
+    assert_eq!(
+        t.path_tip().map(|b| b.hash.clone()),
+        path.last().map(|b| b.hash.clone())
+    );
 }
 
 #[test]
@@ -299,7 +311,13 @@ fn a_branch_that_only_shows_its_lead_after_several_headers_takes_it_then() {
         assert_consistent(&t, 10, &none);
         let tip = t.path_tip().unwrap().hash.clone();
         if *w < 100 {
-            assert!(tip.starts_with('A'), "B{} (work {}) led with {}", idx, w, tip);
+            assert!(
+                tip.starts_with('A'),
+                "B{} (work {}) led with {}",
+                idx,
+                w,
+                tip
+            );
         } else {
             assert_eq!(tip, "B5");
         }
@@ -323,7 +341,10 @@ fn irrelevant_side_branches_go_before_the_best_branch_is_trimmed() {
     for i in 1..=6 {
         assert!(t.contains(&format!("A{}", i)), "A{} was dropped", i);
     }
-    assert!(!t.contains("C4"), "the newest header of the junk makes room");
+    assert!(
+        !t.contains("C4"),
+        "the newest header of the junk makes room"
+    );
     assert!(t.contains("C1") && t.contains("B1"));
     // The best branch was not touched, so nothing is held for it.
     assert_eq!(hashes(&t.best_path()), ["A1", "A2", "A3", "A4", "A5", "A6"]);
@@ -342,7 +363,10 @@ fn a_disconnected_header_does_not_trim_the_best_branch() {
     assert_eq!(t.insert_bounded(orphan, 10, &none), Admit::Disconnected);
     let mut wrong_height = hdr("Y", 1, 9999);
     wrong_height.index = 5; // its parent "root" is only on our chain at height 0
-    assert_eq!(t.insert_bounded(wrong_height, 10, &none), Admit::Disconnected);
+    assert_eq!(
+        t.insert_bounded(wrong_height, 10, &none),
+        Admit::Disconnected
+    );
 
     t.refresh_best();
     assert_eq!(t.len(), 10);
@@ -439,7 +463,11 @@ fn fork_hdr(name: &str, idx: u64, parent: &str, work: u128) -> Block {
 fn heavy_fork(top: u64) -> Vec<Block> {
     (91..=top)
         .map(|i| {
-            let parent = if i == 91 { "c90".to_string() } else { format!("F{}", i - 1) };
+            let parent = if i == 91 {
+                "c90".to_string()
+            } else {
+                format!("F{}", i - 1)
+            };
             fork_hdr("F", i, &parent, 1000 + i as u128)
         })
         .collect()
@@ -449,7 +477,11 @@ fn heavy_fork(top: u64) -> Vec<Block> {
 fn side_branch(top: u64) -> Vec<Block> {
     (96..=top)
         .map(|i| {
-            let parent = if i == 96 { "c95".to_string() } else { format!("S{}", i - 1) };
+            let parent = if i == 96 {
+                "c95".to_string()
+            } else {
+                format!("S{}", i - 1)
+            };
             fork_hdr("S", i, &parent, i as u128)
         })
         .collect()
@@ -482,8 +514,14 @@ fn a_heavier_fork_below_our_tip_keeps_its_ancestry_when_the_tree_is_full() {
     let (a, stop) = feed(&mut t, side_branch(103), 30, &our_chain); // 8 more
     assert_eq!((a, stop), (8, None));
     // Two stale headers, also connected to our chain: the tree is full.
-    assert_eq!(t.insert_bounded(fork_hdr("J", 80, "c79", 5), 30, &our_chain), Admit::Added);
-    assert_eq!(t.insert_bounded(fork_hdr("K", 81, "c80", 5), 30, &our_chain), Admit::Added);
+    assert_eq!(
+        t.insert_bounded(fork_hdr("J", 80, "c79", 5), 30, &our_chain),
+        Admit::Added
+    );
+    assert_eq!(
+        t.insert_bounded(fork_hdr("K", 81, "c80", 5), 30, &our_chain),
+        Admit::Added
+    );
     t.refresh_best();
     assert_eq!(t.len(), 30);
 
@@ -561,7 +599,10 @@ fn a_disconnected_header_is_refused_without_pruning_anything() {
     // The parent "ghost" is neither stored nor on our chain; the tree is full,
     // yet nothing may be pruned for a header that cannot be stored anyway.
     let orphan = fork_hdr("X", 120, "ghost", 5000);
-    assert_eq!(t.insert_bounded(orphan, 30, &our_chain), Admit::Disconnected);
+    assert_eq!(
+        t.insert_bounded(orphan, 30, &our_chain),
+        Admit::Disconnected
+    );
     // A header at a height of our chain whose parent is NOT our block.
     let lie = fork_hdr("Y", 60, "not-c59", 1);
     assert_eq!(t.insert_bounded(lie, 30, &our_chain), Admit::Disconnected);
@@ -641,11 +682,14 @@ fn the_tree_stays_consistent_and_bounded_whatever_arrives() {
     // parents have been dropped by the time a child shows up (Disconnected).
     let max = 24usize;
     let mut t = HeaderTree::new();
-    let mut known: Vec<(String, u64, u128)> =
-        (80..=100u64).map(|k| (format!("c{}", k), k, k as u128 * 5)).collect();
+    let mut known: Vec<(String, u64, u128)> = (80..=100u64)
+        .map(|k| (format!("c{}", k), k, k as u128 * 5))
+        .collect();
     let mut x: u64 = 12345;
     let mut next = move || {
-        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (x >> 33) as usize
     };
     for n in 0..600u64 {
@@ -681,7 +725,10 @@ fn the_download_starts_where_the_best_branch_leaves_our_chain() {
         let h = fork_hdr("c", i, &format!("c{}", i - 1), i as u128);
         assert_eq!(t.insert_bounded(h, 100, &our_chain), Admit::Added);
     }
-    assert_eq!(t.insert_bounded(fork_hdr("n", 101, "c100", 101), 100, &our_chain), Admit::Added);
+    assert_eq!(
+        t.insert_bounded(fork_hdr("n", 101, "c100", 101), 100, &our_chain),
+        Admit::Added
+    );
     t.refresh_best();
     assert_eq!(t.first_missing_height(&our_chain), Some(101));
     assert_eq!(HeaderTree::new().first_missing_height(&our_chain), None);

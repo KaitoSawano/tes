@@ -78,7 +78,10 @@ fn statuses(hashes: &[String]) -> Vec<Option<BlockStatus>> {
 
 fn assert_state_at(chain: &Blockchain, tip: &Block, root: &str) {
     let st = chain.state.tip().expect("state tip marker");
-    assert_eq!((st.height, st.hash.as_str()), (tip.index, tip.hash.as_str()));
+    assert_eq!(
+        (st.height, st.hash.as_str()),
+        (tip.index, tip.hash.as_str())
+    );
     assert_eq!(chain.state.state_root(), root);
 }
 
@@ -106,7 +109,11 @@ fn a_successful_switch_updates_chain_state_and_block_index() {
         assert!(chain.fault().is_none());
         // The index follows the active chain: new blocks Active, old block ValidFork.
         assert_eq!(
-            statuses(&[orig[2].hash.clone(), orig[3].hash.clone(), alt2.hash.clone()]),
+            statuses(&[
+                orig[2].hash.clone(),
+                orig[3].hash.clone(),
+                alt2.hash.clone()
+            ]),
             [
                 Some(BlockStatus::Active),
                 Some(BlockStatus::Active),
@@ -115,7 +122,9 @@ fn a_successful_switch_updates_chain_state_and_block_index() {
         );
         assert!(reorg_journal::read().unwrap().is_none(), "journal removed");
         // The state is really usable: the chain can go on.
-        chain.mine_pending().expect("a block on top of the new branch");
+        chain
+            .mine_pending()
+            .expect("a block on top of the new branch");
     });
 }
 
@@ -181,7 +190,11 @@ fn a_switch_that_fails_in_the_middle_goes_back_to_the_old_chain() {
         assert!(chain.fault().is_none());
         // The block of the new branch that WAS applied is not Active.
         assert_eq!(
-            statuses(&[tip_before.hash.clone(), orig[2].hash.clone(), x3.hash.clone()]),
+            statuses(&[
+                tip_before.hash.clone(),
+                orig[2].hash.clone(),
+                x3.hash.clone()
+            ]),
             [
                 Some(BlockStatus::Active),
                 Some(BlockStatus::ValidFork),
@@ -207,7 +220,10 @@ fn a_branch_that_does_not_connect_is_refused_before_anything_changes() {
         assert!(switch_branch(&mut chain, 99, &[bad_block(&orig[1])]).is_err());
         assert_eq!(hashes(&chain.chain), hashes(&orig));
         assert_state_at(&chain, &orig[2], &roots[2]);
-        assert!(reorg_journal::read().unwrap().is_none(), "no journal was written");
+        assert!(
+            reorg_journal::read().unwrap().is_none(),
+            "no journal was written"
+        );
     });
 }
 
@@ -292,7 +308,10 @@ fn a_failed_recovery_halts_the_chain_and_is_not_ignored() {
 /// The block index stores the hash of the parent as 32 bytes and refuses
 /// anything else, so synthetic blocks need real-looking hashes.
 fn hex_hash(tag: &str, i: u64) -> String {
-    format!("{:0>64}", format!("{}{:016x}", hex::encode(tag.as_bytes()), i))
+    format!(
+        "{:0>64}",
+        format!("{}{:016x}", hex::encode(tag.as_bytes()), i)
+    )
 }
 
 /// The common parent of the synthetic branches.
@@ -301,7 +320,13 @@ fn base_hash() -> String {
 }
 
 /// Synthetic blocks `hex_hash(branch, i)` on top of each other, stored with `status`.
-fn store_branch(store: &BlockStore, branch: &str, from: u64, to: u64, status: BlockStatus) -> Vec<String> {
+fn store_branch(
+    store: &BlockStore,
+    branch: &str,
+    from: u64,
+    to: u64,
+    status: BlockStatus,
+) -> Vec<String> {
     let mut out = Vec::new();
     for i in from..=to {
         let mut b = Block::genesis();
@@ -388,7 +413,10 @@ fn a_crash_after_the_commit_is_finished_after_restart() {
         store.set_status(&old[1], BlockStatus::ValidFork).unwrap();
         reorg_journal::write(&journal(Phase::Committed, &old, &new)).unwrap();
 
-        assert_eq!(reorg_journal::recover(&store).unwrap(), Some(Phase::Committed));
+        assert_eq!(
+            reorg_journal::recover(&store).unwrap(),
+            Some(Phase::Committed)
+        );
         let active: Vec<String> = store
             .all_blocks()
             .unwrap()
@@ -432,7 +460,9 @@ fn restart_after_a_crash_in_the_middle_of_a_reorganization_loads_the_old_chain()
             let store = BlockStore::open_default().unwrap();
             store.write_block(&x2, BlockStatus::Active).unwrap();
             store.write_block(&x3, BlockStatus::Active).unwrap();
-            store.set_status(&orig[3].hash, BlockStatus::ValidFork).unwrap();
+            store
+                .set_status(&orig[3].hash, BlockStatus::ValidFork)
+                .unwrap();
         }
         reorg_journal::write(&journal(
             Phase::Applying,
@@ -445,7 +475,11 @@ fn restart_after_a_crash_in_the_middle_of_a_reorganization_loads_the_old_chain()
         drop(chain);
 
         let loaded = storage::load_chain().expect("restart");
-        assert_eq!(hashes(&loaded.chain), hashes(&orig), "the old chain is loaded");
+        assert_eq!(
+            hashes(&loaded.chain),
+            hashes(&orig),
+            "the old chain is loaded"
+        );
         let tip = loaded.chain[3].clone();
         assert_state_at(&loaded, &tip, &roots[3]);
         assert!(loaded.fault().is_none());

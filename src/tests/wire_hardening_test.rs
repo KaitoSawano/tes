@@ -234,7 +234,11 @@ fn a_block_with_too_many_transactions_or_uncles_is_refused() {
     let mut b = header_json();
     b["transactions"] = Value::Array(vec![Value::Null; MAX_TX_PER_BLOCK_CEILING + 1]);
     let err = error_of("block", &bytes_of(&b));
-    assert!(err.starts_with("block:") && err.contains("more than"), "{}", err);
+    assert!(
+        err.starts_with("block:") && err.contains("more than"),
+        "{}",
+        err
+    );
 
     let mut b = header_json();
     b["uncles"] = Value::Array(vec![header_json(); spec::UNCLE_REWARD_DIVISOR as usize + 1]);
@@ -287,7 +291,11 @@ fn each_command_has_its_own_payload_limit() {
     assert!(max_payload_for("whatever-unknown") < MAX_PAYLOAD_LEN);
     // The honest encoders always fit their own limit.
     for m in [inv(MAX_INV_ITEMS), Message::Ping(1), Message::Pong(2)] {
-        assert!(m.serialize().len() <= max_payload_for(m.command()), "{}", m.command());
+        assert!(
+            m.serialize().len() <= max_payload_for(m.command()),
+            "{}",
+            m.command()
+        );
     }
 }
 
@@ -326,8 +334,7 @@ fn an_oversized_frame_is_refused_before_its_payload_is_read() {
         ("nonsense", 1024 * 1024),
     ] {
         let header = frame_header(command, length);
-        let err = framing::read_message(&mut std::io::Cursor::new(header))
-            .expect_err(command);
+        let err = framing::read_message(&mut std::io::Cursor::new(header)).expect_err(command);
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData, "{}", command);
     }
 }
@@ -339,5 +346,8 @@ fn a_frame_at_the_limit_is_still_read() {
     let (command, payload) = framing::read_message(&mut std::io::Cursor::new(out)).unwrap();
     assert_eq!(command, "ping");
     assert_eq!(payload.len(), 8);
-    assert_eq!(framing::command_of_header(&frame_header("block", 0)), "block");
+    assert_eq!(
+        framing::command_of_header(&frame_header("block", 0)),
+        "block"
+    );
 }

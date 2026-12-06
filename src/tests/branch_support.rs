@@ -74,7 +74,9 @@ fn mine_block(chain: &mut Blockchain, miner: &str, real_pow: bool) -> Block {
             block.nonce = block.nonce.checked_add(1).expect("nonce space exhausted");
         }
     }
-    chain.connect_block(&block).expect("connect the mined block");
+    chain
+        .connect_block(&block)
+        .expect("connect the mined block");
     chain.chain.push(block.clone());
     chain.adjust_difficulty();
     chain.prune_mempool_after_block();

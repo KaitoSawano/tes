@@ -275,11 +275,7 @@ impl HeaderTree {
         }
         redundant.sort_unstable();
         side.sort_unstable_by(|a, b| b.cmp(a));
-        let easy: Vec<String> = redundant
-            .into_iter()
-            .chain(side)
-            .map(|(_, h)| h)
-            .collect();
+        let easy: Vec<String> = redundant.into_iter().chain(side).map(|(_, h)| h).collect();
 
         // Tail: the best branch above the ancestry of `extra` (the part below
         // the meeting point is shared and stays) and always without its lowest
@@ -328,7 +324,11 @@ impl HeaderTree {
             // dropped lowest first), the trimmed headers are its end. Should a
             // hole appear anyway, the path is rebuilt from the tree.
             let by_hash = &self.by_hash;
-            let gone = self.path.iter().take_while(|h| !by_hash.contains_key(*h)).count();
+            let gone = self
+                .path
+                .iter()
+                .take_while(|h| !by_hash.contains_key(*h))
+                .count();
             self.path.drain(..gone);
             if self.path.iter().any(|h| !by_hash.contains_key(h)) {
                 self.path.clear();
@@ -446,7 +446,10 @@ impl HeaderTree {
     pub fn first_missing_height(&self, in_chain: &dyn Fn(u64, &str) -> bool) -> Option<u64> {
         let on_chain = |h: &String| self.get(h).is_some_and(|b| in_chain(b.index, &b.hash));
         let pos = self.path.partition_point(on_chain);
-        self.path.get(pos).and_then(|h| self.get(h)).map(|b| b.index)
+        self.path
+            .get(pos)
+            .and_then(|h| self.get(h))
+            .map(|b| b.index)
     }
 
     /// The best branch as blocks, ascending (for tests and diagnostics).

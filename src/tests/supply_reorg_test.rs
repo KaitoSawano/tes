@@ -92,13 +92,23 @@ fn statuses(hashes: &[String]) -> Vec<Option<BlockStatus>> {
 
 /// The chain, the state and the block index are what they were before the switch.
 fn assert_unchanged(chain: &Blockchain, ours: &[Block], root: &str, rival: &[Block]) {
-    assert_eq!(hashes(&chain.chain), hashes(ours), "the active chain changed");
+    assert_eq!(
+        hashes(&chain.chain),
+        hashes(ours),
+        "the active chain changed"
+    );
     let tip = ours.last().unwrap();
     let st = chain.state.tip().expect("state tip marker");
-    assert_eq!((st.height, st.hash.as_str()), (tip.index, tip.hash.as_str()));
+    assert_eq!(
+        (st.height, st.hash.as_str()),
+        (tip.index, tip.hash.as_str())
+    );
     assert_eq!(chain.state.state_root(), root, "the state changed");
     assert!(chain.fault().is_none());
-    assert!(reorg_journal::read().unwrap().is_none(), "a journal was left behind");
+    assert!(
+        reorg_journal::read().unwrap().is_none(),
+        "a journal was left behind"
+    );
     assert_eq!(
         statuses(&[ours[2].hash.clone(), ours[3].hash.clone()]),
         [Some(BlockStatus::Active), Some(BlockStatus::Active)]
@@ -141,7 +151,11 @@ fn a_branch_one_unit_over_max_supply_is_refused_in_its_last_block() {
             SwitchError::Rejected(m) => assert!(m.contains("E041"), "wrong reason: {}", m),
             other => panic!("expected a rejection, got {:?}", other),
         }
-        assert_eq!(chain.circulating_supply(), supply_before, "the supply is what it was");
+        assert_eq!(
+            chain.circulating_supply(),
+            supply_before,
+            "the supply is what it was"
+        );
         assert_unchanged(&chain, &ours, &root, &rival);
     });
 }
@@ -152,11 +166,20 @@ fn a_branch_whose_first_block_is_over_max_supply_changes_nothing() {
     with_temp_datadir(|| {
         let (mut chain, ours, rival) = two_branches(2, false);
         // Over the limit already after the FIRST new block.
-        set_branch_total(&mut chain, 1, &rival, spec::MAX_SUPPLY + 1 + rival[1].subsidy);
+        set_branch_total(
+            &mut chain,
+            1,
+            &rival,
+            spec::MAX_SUPPLY + 1 + rival[1].subsidy,
+        );
         let root = chain.state.state_root();
 
         let err = switch_branch(&mut chain, 1, &rival).unwrap_err();
-        assert!(matches!(err, SwitchError::Rejected(ref m) if m.contains("E041")), "got {:?}", err);
+        assert!(
+            matches!(err, SwitchError::Rejected(ref m) if m.contains("E041")),
+            "got {:?}",
+            err
+        );
         assert_unchanged(&chain, &ours, &root, &rival);
     });
 }
@@ -207,7 +230,8 @@ fn a_heavier_branch_that_would_pass_the_limit_is_not_adopted_by_the_chain_select
         // The first two are stored as a side branch; the third one asks for the
         // reorganization, which is refused because of the supply.
         assert!(
-            matches!(outcomes[0], BlockOutcome::SideChain) && matches!(outcomes[1], BlockOutcome::SideChain),
+            matches!(outcomes[0], BlockOutcome::SideChain)
+                && matches!(outcomes[1], BlockOutcome::SideChain),
             "unexpected outcomes: {:?}",
             outcomes
         );
@@ -218,8 +242,14 @@ fn a_heavier_branch_that_would_pass_the_limit_is_not_adopted_by_the_chain_select
             }
             other => panic!("the reorganization must be refused, got {:?}", other),
         }
-        assert!(!outcomes.iter().any(|o| matches!(o, BlockOutcome::Reorganized)));
-        assert_eq!(hashes(&chain.chain), hashes(&ours), "our chain is still the active one");
+        assert!(!outcomes
+            .iter()
+            .any(|o| matches!(o, BlockOutcome::Reorganized)));
+        assert_eq!(
+            hashes(&chain.chain),
+            hashes(&ours),
+            "our chain is still the active one"
+        );
         assert_eq!(chain.state.state_root(), root, "the state is what it was");
         assert!(chain.fault().is_none());
         assert!(reorg_journal::read().unwrap().is_none());
@@ -260,7 +290,8 @@ fn a_side_branch_block_with_an_inflated_subsidy_is_refused_when_it_arrives() {
         bad.hash = bad.calculate_hash();
 
         let mut sync = SyncState::new();
-        match SyncState::process_block(&mut chain, bad, Some(1), &mut sync).expect("process_block") {
+        match SyncState::process_block(&mut chain, bad, Some(1), &mut sync).expect("process_block")
+        {
             BlockOutcome::Invalid { code, .. } => assert_eq!(code, "E031"),
             other => panic!("expected E031, got {:?}", other),
         }
@@ -278,6 +309,10 @@ fn the_real_emission_stays_below_max_supply_at_every_height() {
         let height = era * spec::SUBSIDY_HALVING_INTERVAL;
         let reward = Blockchain::calculate_reward(height) as u128;
         total += reward * spec::SUBSIDY_HALVING_INTERVAL as u128;
-        assert!(total <= spec::MAX_SUPPLY as u128, "era {} passes the limit", era);
+        assert!(
+            total <= spec::MAX_SUPPLY as u128,
+            "era {} passes the limit",
+            era
+        );
     }
 }

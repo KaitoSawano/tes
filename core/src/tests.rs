@@ -1194,7 +1194,13 @@ fn a_correct_follow_up_of_the_same_sender_is_accepted_and_the_queue_is_bounded()
 
     for i in 0..MAX_READY_PER_SENDER {
         let tx = w
-            .create_transaction(&acct(&next_state, &w), other_addr(9), 500, 1, params.chain_id)
+            .create_transaction(
+                &acct(&next_state, &w),
+                other_addr(9),
+                500,
+                1,
+                params.chain_id,
+            )
             .unwrap();
         commit_and_reveal(&mut pool, &state, &params, &tx, i as u8)
             .unwrap_or_else(|e| panic!("transaction {} was refused: {}", i, e));
@@ -1207,7 +1213,13 @@ fn a_correct_follow_up_of_the_same_sender_is_accepted_and_the_queue_is_bounded()
 
     // One more from the same sender is refused: the per-sender limit.
     let extra = w
-        .create_transaction(&acct(&next_state, &w), other_addr(9), 500, 1, params.chain_id)
+        .create_transaction(
+            &acct(&next_state, &w),
+            other_addr(9),
+            500,
+            1,
+            params.chain_id,
+        )
         .unwrap();
     assert_eq!(
         commit_and_reveal(&mut pool, &state, &params, &extra, 200),

@@ -816,12 +816,12 @@ impl SyncState {
 
         // Roll back, apply the new block and switch the block index, ALL OR
         // NOTHING (see `switch_branch`). The same rule as `reorganize`.
-        switch_branch(chain, ancestor_index, std::slice::from_ref(&new_block)).map_err(|e| {
-            match e {
+        switch_branch(chain, ancestor_index, std::slice::from_ref(&new_block)).map_err(
+            |e| match e {
                 SwitchError::Fatal(m) => format!("FATAL: {}", m),
                 other => other.message().to_string(),
-            }
-        })?;
+            },
+        )?;
 
         let mut addresses = vec!["GENESIS".to_string()];
         for block in &chain.chain {
@@ -1147,7 +1147,8 @@ fn restore_chain(chain: &mut Blockchain, original: Vec<Block>) -> Result<(), Str
             .map_err(|e| format!("state rebuild failed: {}", e))?;
     }
     chain.chain = original;
-    verify_state_matches_tip(chain).map_err(|e| format!("restored state is not consistent: {}", e))?;
+    verify_state_matches_tip(chain)
+        .map_err(|e| format!("restored state is not consistent: {}", e))?;
     chain.adjust_difficulty();
     Ok(())
 }
@@ -1266,7 +1267,10 @@ pub fn switch_branch(
     if let Err(e) = switched {
         return Err(fatal_switch(
             chain,
-            format!("the block index could not be switched to the new branch: {}", e),
+            format!(
+                "the block index could not be switched to the new branch: {}",
+                e
+            ),
         ));
     }
     if let Err(e) = reorg_journal::clear() {
@@ -1351,7 +1355,10 @@ fn abort_switch(
     if let Err(e) = restore_chain(chain, original) {
         return fatal_switch(
             chain,
-            format!("{}; the previous chain could not be restored: {}", reason, e),
+            format!(
+                "{}; the previous chain could not be restored: {}",
+                reason, e
+            ),
         );
     }
     // Old blocks are Active, new blocks are ValidFork. Normally nothing changes
@@ -1365,7 +1372,10 @@ fn abort_switch(
     if let Err(e) = reorg_journal::clear() {
         return fatal_switch(
             chain,
-            format!("{}; the reorganization journal could not be removed: {}", reason, e),
+            format!(
+                "{}; the reorganization journal could not be removed: {}",
+                reason, e
+            ),
         );
     }
     match step {
@@ -1378,7 +1388,9 @@ fn abort_switch(
 /// process (the P2P loop and the RPC server): the in-memory chain is not
 /// written to disk, and the next start repairs the data directory.
 pub fn halt_node(reason: &str) -> ! {
-    eprintln!("[node] FATAL: the chain, the state database and the block index may not agree any more.");
+    eprintln!(
+        "[node] FATAL: the chain, the state database and the block index may not agree any more."
+    );
     eprintln!("[node] {}", reason);
     eprintln!("[node] The node stops now without saving. Start it again: the data directory is repaired from the block store and the reorganization journal.");
     std::process::exit(1);

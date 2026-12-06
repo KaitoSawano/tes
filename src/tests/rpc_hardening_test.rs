@@ -38,8 +38,8 @@ fn a_normal_request_head_is_read() {
 
 #[test]
 fn header_names_are_case_insensitive_and_values_are_trimmed() {
-    let head = parse(b"POST / HTTP/1.0\r\nauthorization:   tok \t\r\nCONTENT-LENGTH:\t7\r\n\r\n")
-        .unwrap();
+    let head =
+        parse(b"POST / HTTP/1.0\r\nauthorization:   tok \t\r\nCONTENT-LENGTH:\t7\r\n\r\n").unwrap();
     assert_eq!(head.authorization, "tok");
     assert_eq!(head.content_length, 7);
 }
@@ -78,7 +78,10 @@ fn malformed_header_lines_are_refused() {
 #[test]
 fn only_crlf_ends_a_line() {
     assert_bad(b"POST / HTTP/1.1\nHost: x\n\n", "bare LF");
-    assert_bad(b"POST / HTTP/1.1\r\nHost: x\n\r\n", "bare LF inside the head");
+    assert_bad(
+        b"POST / HTTP/1.1\r\nHost: x\n\r\n",
+        "bare LF inside the head",
+    );
 }
 
 #[test]
@@ -92,9 +95,7 @@ fn a_head_that_ends_early_is_an_io_error_not_a_request() {
 
 #[test]
 fn content_length_must_be_a_plain_number() {
-    let cl = |v: &str| {
-        parse(format!("POST / HTTP/1.1\r\nContent-Length:{}\r\n\r\n", v).as_bytes())
-    };
+    let cl = |v: &str| parse(format!("POST / HTTP/1.1\r\nContent-Length:{}\r\n\r\n", v).as_bytes());
     assert_eq!(cl("0").unwrap().content_length, 0);
     assert_eq!(cl(" 123 ").unwrap().content_length, 123);
     for bad in ["", " ", "-1", "+5", "1 2", "0x10", "12abc", "1.5", "１２"] {
@@ -183,9 +184,7 @@ fn line_length_total_size_and_header_count_are_limited() {
 #[test]
 fn the_head_reader_does_not_read_past_the_head() {
     // The body follows the empty line and must stay in the reader.
-    let mut input = Cursor::new(
-        b"POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\nBODY".to_vec(),
-    );
+    let mut input = Cursor::new(b"POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\nBODY".to_vec());
     let head = read_request_head(&mut input).unwrap();
     assert_eq!(head.content_length, 4);
     let pos = input.position() as usize;

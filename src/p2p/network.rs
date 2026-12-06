@@ -624,9 +624,8 @@ impl Network {
         }
         {
             let chain = self.chain.read().await;
-            let in_chain = |h: u64, hash: &str| {
-                chain.chain.get(h as usize).is_some_and(|b| b.hash == hash)
-            };
+            let in_chain =
+                |h: u64, hash: &str| chain.chain.get(h as usize).is_some_and(|b| b.hash == hash);
             self.header_tree.drop_chain_headers(&in_chain);
         }
         if self.header_tree.len() + MAX_HEADERS_RESULTS as usize > MAX_HEADER_CHAIN {
@@ -665,7 +664,8 @@ impl Network {
         // A branch that leaves our chain below our tip (a competing branch with
         // more work) is downloaded from its first block that we do not hold,
         // not from our height + 1: its lower blocks are needed to connect it.
-        let in_chain = |h: u64, hash: &str| chain.chain.get(h as usize).is_some_and(|b| b.hash == hash);
+        let in_chain =
+            |h: u64, hash: &str| chain.chain.get(h as usize).is_some_and(|b| b.hash == hash);
         if let Some(fork_start) = self.header_tree.first_missing_height(&in_chain) {
             if fork_start < window_start {
                 (window_start, window_end) = self.sync_state.download_window_from(fork_start);
@@ -1595,7 +1595,9 @@ impl Network {
             chain
                 .chain
                 .iter()
-                .find(|b| b.index.checked_add(1) == Some(first.index) && b.hash == first.previous_hash)
+                .find(|b| {
+                    b.index.checked_add(1) == Some(first.index) && b.hash == first.previous_hash
+                })
                 .cloned()
                 .or_else(|| {
                     self.header_tree
@@ -2074,7 +2076,9 @@ fn build_headers_response(chain: &Blockchain, loc: &BlockLocator) -> Vec<Block> 
             break;
         }
     }
-    let end = start.saturating_add(MAX_HEADERS_RESULTS).min(chain.chain.len() as u64);
+    let end = start
+        .saturating_add(MAX_HEADERS_RESULTS)
+        .min(chain.chain.len() as u64);
     // FIX (sync stall): stop adding headers once the response would be larger
     // than MAX_HEADERS_RESPONSE_BYTES (the miner key and signature make each
     // header several KB). At least one header is always returned.
