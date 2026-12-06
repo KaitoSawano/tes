@@ -69,11 +69,11 @@ pub const GENESIS_TIMESTAMP: u128 = 1796119200000;
 // rejected by every other node. `xepay-genesis` prints the values for a
 // deliberate new network.
 pub const EXPECTED_GENESIS_HASH: &str =
-    "0000047cce747ea83986b62452dae0cf9b271355dedf8be14d3da385699744cf";
+    "973f5a985311a87c5c4ee1f509c09bbed0dfe88490b9f02ab74dd16aed706a18";
 
 // The expected mainnet genesis merkle root.
 pub const EXPECTED_GENESIS_MERKLE_ROOT: &str =
-    "0f8972fa5c8174d2755ea82b45b14413bc4bd00b3b25c93c7df1f5c06a258f81";
+    "15e887f76313a3b63e5fde901187ebd29576feb46d014bf9002ca0d99ae0094e";
 
 // The expected mainnet genesis timestamp.
 pub const EXPECTED_GENESIS_TIMESTAMP: u128 = 1796119200000;
