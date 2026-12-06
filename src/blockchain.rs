@@ -1055,6 +1055,7 @@ impl Blockchain {
         let mut removed: Vec<(String, PruneReason)> = Vec::new(); // every other entry, with its reason
         for (sender, mut txs) in by_sender {
             txs.sort_by_key(|t| t.nonce); // a sender's transactions must be checked in nonce order
+
             // A failed state read must not look like "nonce 0, balance 0": that
             // would drop valid entries. When the account cannot be read the
             // sender's entries are kept and checked again after the next block.
@@ -1070,6 +1071,7 @@ impl Blockchain {
             };
             let mut expected = account.map(|a| a.nonce).unwrap_or(0); // next nonce the chain accepts from this sender
             let mut budget = u128::from(self.mature_balance_at(&sender, height)); // what the sender can still spend
+
             // The key the next transaction must present: the account's active
             // auth hash, advanced by every pending entry that is kept (each one
             // announces the key of the next). `None` only for an address that
