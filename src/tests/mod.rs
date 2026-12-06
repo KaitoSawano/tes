@@ -10,6 +10,7 @@ mod arithmetic_safety_test;
 mod audit_regression_test;
 mod base58_test;
 mod bech32_test;
+mod branch_support;
 mod bug_regression_test;
 mod candidate_block_test;
 mod cli_options_test;

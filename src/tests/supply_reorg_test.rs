@@ -25,6 +25,8 @@ use xepay::p2p::sync::{rollback_to_height, switch_branch, BlockOutcome, SwitchEr
 use xepay::storage::reorg_journal;
 use xepay::storage::{BlockStatus, BlockStore};
 
+use super::branch_support::{mine_for, miner_address};
+
 static ENV_MUTEX: Mutex<()> = Mutex::new(());
 
 fn with_temp_datadir<F: FnOnce()>(f: F) {
@@ -51,8 +53,11 @@ fn two_branches(rival_len: usize) -> (Blockchain, Vec<Block>, Vec<Block>) {
     // Different timestamps, so the competing blocks are other blocks.
     std::thread::sleep(std::time::Duration::from_millis(20));
     rollback_to_height(&mut chain, 1).expect("rollback");
+    // The competitor is mined for a payable address, so that its blocks can also
+    // go through the full block validation (`process_block`).
+    let miner = miner_address();
     for _ in 0..rival_len {
-        chain.mine_pending().expect("competitor block");
+        mine_for(&mut chain, &miner);
     }
     let rival: Vec<Block> = chain.chain[2..].to_vec();
     assert_ne!(rival[0].hash, ours[2].hash);
@@ -175,30 +180,41 @@ fn the_supply_of_the_abandoned_blocks_is_not_counted_for_the_new_branch() {
 #[serial]
 fn a_heavier_branch_that_would_pass_the_limit_is_not_adopted_by_the_chain_selection() {
     with_temp_datadir(|| {
-        // The competitor has 4 blocks (more work than our 3): fed block by block
-        // it is stored while it is light and the last block triggers the
-        // reorganization, which must be refused.
+        // The competitor has 4 blocks (heights 2..=5); ours reaches height 3. Fed
+        // block by block, the competitor is stored while it is not heavier, and
+        // the reorganization starts with its third block (height 4), which is the
+        // first one with more work than our tip. The first three competitor
+        // blocks are the branch that is switched to, so the supply is made to
+        // pass the limit exactly with them.
         let (mut chain, ours, rival) = two_branches(4);
-        set_branch_total(&mut chain, 1, &rival, spec::MAX_SUPPLY + 1);
+        set_branch_total(&mut chain, 1, &rival[..3], spec::MAX_SUPPLY + 1);
         let root = chain.state.state_root();
 
         let mut sync = SyncState::new();
-        let mut last = None;
-        for b in &rival {
-            last = Some(
+        let mut outcomes = Vec::new();
+        for b in &rival[..3] {
+            outcomes.push(
                 SyncState::process_block(&mut chain, b.clone(), Some(1), &mut sync)
                     .expect("process_block"),
             );
         }
-        match last.unwrap() {
+        // The first two are stored as a side branch; the third one asks for the
+        // reorganization, which is refused because of the supply.
+        assert!(
+            matches!(outcomes[0], BlockOutcome::SideChain) && matches!(outcomes[1], BlockOutcome::SideChain),
+            "unexpected outcomes: {:?}",
+            outcomes
+        );
+        match &outcomes[2] {
             BlockOutcome::Invalid { code, message } => {
-                assert_eq!(code, "E900");
+                assert_eq!(*code, "E900");
                 assert!(message.contains("E041"), "wrong reason: {}", message);
             }
             other => panic!("the reorganization must be refused, got {:?}", other),
         }
-        assert_eq!(hashes(&chain.chain), hashes(&ours));
-        assert_eq!(chain.state.state_root(), root);
+        assert!(!outcomes.iter().any(|o| matches!(o, BlockOutcome::Reorganized)));
+        assert_eq!(hashes(&chain.chain), hashes(&ours), "our chain is still the active one");
+        assert_eq!(chain.state.state_root(), root, "the state is what it was");
         assert!(chain.fault().is_none());
         assert!(reorg_journal::read().unwrap().is_none());
     });
@@ -213,14 +229,18 @@ fn the_same_heavier_branch_is_adopted_when_the_supply_is_fine() {
         let (mut chain, _ours, rival) = two_branches(4);
         let mut sync = SyncState::new();
         let mut outcomes = Vec::new();
-        for b in &rival {
+        for b in &rival[..3] {
             outcomes.push(
                 SyncState::process_block(&mut chain, b.clone(), Some(1), &mut sync)
                     .expect("process_block"),
             );
         }
-        assert!(outcomes.iter().any(|o| matches!(o, BlockOutcome::Reorganized)));
-        assert_eq!(chain.chain[5].hash, rival[3].hash);
+        assert!(
+            matches!(outcomes[2], BlockOutcome::Reorganized),
+            "the third block must take the chain over: {:?}",
+            outcomes
+        );
+        assert_eq!(hashes(&chain.chain[2..]), hashes(&rival[..3]));
     });
 }
 

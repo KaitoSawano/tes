@@ -288,17 +288,29 @@ fn a_failed_recovery_halts_the_chain_and_is_not_ignored() {
 
 // ------------------------------------------------------- journal and index
 
-/// Synthetic blocks `h<branch><i>` on top of each other, stored with `status`.
+/// A well-formed block hash (64 hex digits) that is unique for `(tag, i)`.
+/// The block index stores the hash of the parent as 32 bytes and refuses
+/// anything else, so synthetic blocks need real-looking hashes.
+fn hex_hash(tag: &str, i: u64) -> String {
+    format!("{:0>64}", format!("{}{:016x}", hex::encode(tag.as_bytes()), i))
+}
+
+/// The common parent of the synthetic branches.
+fn base_hash() -> String {
+    hex_hash("base", 1)
+}
+
+/// Synthetic blocks `hex_hash(branch, i)` on top of each other, stored with `status`.
 fn store_branch(store: &BlockStore, branch: &str, from: u64, to: u64, status: BlockStatus) -> Vec<String> {
     let mut out = Vec::new();
     for i in from..=to {
         let mut b = Block::genesis();
         b.index = i;
-        b.hash = format!("{}{}", branch, i);
+        b.hash = hex_hash(branch, i);
         b.previous_hash = if i == from {
-            "base".to_string()
+            base_hash()
         } else {
-            format!("{}{}", branch, i - 1)
+            hex_hash(branch, i - 1)
         };
         b.chainwork = i as u128;
         store.write_block(&b, status).expect("write block");
@@ -311,7 +323,7 @@ fn journal(phase: Phase, old: &[String], new: &[String]) -> ReorgJournal {
     ReorgJournal {
         phase,
         ancestor_height: 1,
-        ancestor_hash: "base".to_string(),
+        ancestor_hash: base_hash(),
         old_branch: old.to_vec(),
         new_branch: new.to_vec(),
     }
@@ -357,8 +369,8 @@ fn a_crash_while_applying_leaves_the_old_chain_active_after_restart() {
             .into_iter()
             .map(|b| b.hash)
             .collect();
-        assert!(active.iter().any(|h| h == "a2") && active.iter().any(|h| h == "a3"));
-        assert!(!active.iter().any(|h| h == "b2" || h == "b3"));
+        assert!(active.contains(&old[0]) && active.contains(&old[1]));
+        assert!(!active.contains(&new[0]) && !active.contains(&new[1]));
         assert!(reorg_journal::read().unwrap().is_none(), "journal removed");
         // Running recovery again is harmless.
         assert_eq!(reorg_journal::recover(&store).unwrap(), None);
@@ -383,8 +395,8 @@ fn a_crash_after_the_commit_is_finished_after_restart() {
             .into_iter()
             .map(|b| b.hash)
             .collect();
-        assert!(active.iter().any(|h| h == "b2") && active.iter().any(|h| h == "b3"));
-        assert!(!active.iter().any(|h| h == "a2" || h == "a3"));
+        assert!(active.contains(&new[0]) && active.contains(&new[1]));
+        assert!(!active.contains(&old[0]) && !active.contains(&old[1]));
         assert!(reorg_journal::read().unwrap().is_none());
     });
 }
