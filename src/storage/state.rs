@@ -900,4 +900,46 @@ mod arithmetic_tests {
         // Another height is a separate entry.
         credit_reward_to_account(&mut acc, 1, 6).expect("other height");
     }
+
+    // ---- maturity: the one place where `balance` and `immature_rewards` meet
+
+    #[test]
+    fn only_matured_rewards_move_into_the_balance() {
+        let m = rules::coinbase_maturity_at(100);
+        assert!(m > 0, "rewards must take time to mature");
+        let now = 100 + m;
+        let mut acc = account(10, 0);
+        acc.immature_rewards.insert(100, 5); // matured exactly now
+        acc.immature_rewards.insert(now, 7); // minted now: still immature
+        settle_maturity(&mut acc, now, m).expect("settle");
+        assert_eq!(acc.balance, 15);
+        assert_eq!(acc.immature_rewards.len(), 1);
+        assert_eq!(acc.immature_rewards.get(&now), Some(&7));
+    }
+
+    #[test]
+    fn a_balance_at_the_supply_cap_settles_exactly() {
+        let m = rules::coinbase_maturity_at(100);
+        let reward = crate::consensus::spec::MAX_SUPPLY / 2;
+        let mut acc = account(crate::consensus::spec::MAX_SUPPLY - reward, 0);
+        acc.immature_rewards.insert(100, reward);
+        settle_maturity(&mut acc, 100 + m, m).expect("the largest valid balance fits");
+        assert_eq!(acc.balance, crate::consensus::spec::MAX_SUPPLY);
+        assert!(acc.immature_rewards.is_empty());
+    }
+
+    #[test]
+    fn a_matured_reward_that_would_overflow_the_balance_is_an_error() {
+        let m = rules::coinbase_maturity_at(100);
+        let mut acc = account(u64::MAX, 0);
+        acc.immature_rewards.insert(100, 1);
+        let e = settle_maturity(&mut acc, 100 + m, m).unwrap_err();
+        assert!(e.contains("overflow"), "{}", e);
+        // The same failure stops a transfer: the sender's account is settled
+        // first, so the transaction is refused (the caller drops its copies).
+        let mut from = account(u64::MAX, 0);
+        from.immature_rewards.insert(100, 1);
+        let mut to = account(0, 0);
+        assert!(apply_tx_to_account(&mut from, Some(&mut to), "a", "b", 1, 0, 0, 100 + m).is_err());
+    }
 }

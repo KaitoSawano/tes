@@ -337,3 +337,117 @@ fn the_immature_balance_adds_up_without_wrapping() {
         assert_eq!(chain.state.balance_of(&addr), u64::MAX);
     });
 }
+
+// ---------------------------------------- mature / immature / total balance
+//
+// `balance_of`, `mature_balance_at` and `immature_balance_of` are read-only
+// views. They saturate at `u64::MAX` instead of failing, which is safe because
+// (a) every credit that builds the state is checked, and (b) all the coins of
+// all accounts together never exceed `MAX_SUPPLY`, which is far below
+// `u64::MAX`. A spend is decided by `apply_tx_to_account` on the stored
+// `balance` after `settle_maturity` (both checked), never by these views.
+
+/// The coinbase maturity around height 100; the heights below sit within a few
+/// blocks of it, so the tests need it to be the same at all of them.
+fn maturity_for_tests() -> u64 {
+    let m = rules::coinbase_maturity_at(100);
+    assert!(m > 0, "rewards must take time to mature");
+    for h in [0, 100, 100 + m - 1, 100 + m, 101 + m] {
+        assert_eq!(rules::coinbase_maturity_at(h), m, "one maturity expected at height {}", h);
+    }
+    m
+}
+
+fn account_with(chain: &mut Blockchain, balance: u64, immature: &[(u64, u64)]) -> String {
+    use std::collections::BTreeMap;
+    use xepay::ed25519::{address, keypair::KeyPair};
+    use xepay::storage::Account;
+    let kp = KeyPair::generate().expect("keypair");
+    let addr = address::address_from_public_key(&kp.public_key).expect("address");
+    chain
+        .state
+        .update_account(
+            &addr,
+            &Account {
+                nonce: 0,
+                balance,
+                immature_rewards: immature.iter().copied().collect::<BTreeMap<u64, u64>>(),
+                code: Vec::new(),
+                storage: BTreeMap::new(),
+                auth_hash: Vec::new(),
+            },
+        )
+        .expect("write account");
+    addr
+}
+
+#[test]
+#[serial]
+fn mature_immature_and_total_balance_split_at_the_maturity_height() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let m = maturity_for_tests();
+        let now = 100 + m;
+        // 100 is mature exactly now; `now` was minted now and is not.
+        let addr = account_with(&mut chain, 1_000, &[(100, 50), (now, 70)]);
+
+        assert_eq!(chain.state.mature_balance_at(&addr, now), 1_050);
+        assert_eq!(chain.state.immature_balance_of(&addr, now), 70);
+        assert_eq!(chain.state.balance_of(&addr), 1_120);
+        // One block earlier the first reward is still immature.
+        assert_eq!(chain.state.mature_balance_at(&addr, now - 1), 1_000);
+        assert_eq!(chain.state.immature_balance_of(&addr, now - 1), 120);
+        // Whatever the height, the two parts add up to the total.
+        for h in [0, 100, now - 1, now, now + m, u64::MAX] {
+            assert_eq!(
+                chain.state.mature_balance_at(&addr, h) + chain.state.immature_balance_of(&addr, h),
+                chain.state.balance_of(&addr),
+                "height {}",
+                h
+            );
+        }
+        // An unknown address has nothing.
+        assert_eq!(chain.state.mature_balance_at("unknown", now), 0);
+    });
+}
+
+#[test]
+#[serial]
+fn the_largest_valid_balance_is_reported_exactly() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let m = maturity_for_tests();
+        let reward = spec::MAX_SUPPLY / 3;
+        // All the coins of the chain on one account: part spendable, part matured now.
+        let addr = account_with(&mut chain, spec::MAX_SUPPLY - reward, &[(100, reward)]);
+        assert_eq!(chain.state.mature_balance_at(&addr, 100 + m), spec::MAX_SUPPLY);
+        assert_eq!(chain.state.balance_of(&addr), spec::MAX_SUPPLY);
+        assert_eq!(chain.state.immature_balance_of(&addr, 100 + m), 0);
+    });
+}
+
+#[test]
+#[serial]
+fn a_mature_balance_that_would_overflow_saturates_and_never_wraps() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let m = maturity_for_tests();
+        // Not reachable with a valid state (see the next test); a wrapped sum
+        // would be a tiny number, which would look like an almost empty account.
+        let addr = account_with(&mut chain, u64::MAX - 2, &[(100, 5), (101, 1)]);
+        assert_eq!(chain.state.mature_balance_at(&addr, 101 + m), u64::MAX);
+        // Only the first reward matured at this height: still over the top.
+        assert_eq!(chain.state.mature_balance_at(&addr, 100 + m), u64::MAX);
+        assert_eq!(chain.state.balance_of(&addr), u64::MAX);
+        // The views are read-only: the stored account is unchanged.
+        assert_eq!(chain.state.get_account(&addr).unwrap().unwrap().balance, u64::MAX - 2);
+    });
+}
+
+#[test]
+fn the_supply_cap_leaves_a_large_margin_below_the_balance_type() {
+    // The invariant behind the saturation: no valid account (or sum of
+    // accounts) can come anywhere near u64::MAX. Even one hundred times the
+    // whole supply fits.
+    assert!((spec::MAX_SUPPLY as u128) * 100 < u64::MAX as u128);
+}
