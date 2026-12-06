@@ -194,8 +194,7 @@ fn cumulative_chainwork_that_overflows_is_an_error() {
     assert!(work >= 1);
     // The miner side: no block can be built on top of a chainwork at the limit.
     let e = Block::new_for(1, "p".to_string(), 0, 0, START, Vec::new(), "m".to_string(), u128::MAX)
-        .err()
-        .expect("overflow must be an error");
+        .expect_err("overflow must be an error");
     assert!(e.contains("chainwork"), "{}", e);
     assert!(
         Block::new_for(1, "p".to_string(), 0, 0, START, Vec::new(), "m".to_string(), 0).is_ok()

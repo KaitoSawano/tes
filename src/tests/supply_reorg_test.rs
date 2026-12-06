@@ -105,7 +105,7 @@ fn assert_unchanged(chain: &Blockchain, ours: &[Block], root: &str, rival: &[Blo
     );
     for b in rival {
         assert_ne!(
-            statuses(&[b.hash.clone()])[0],
+            statuses(std::slice::from_ref(&b.hash))[0],
             Some(BlockStatus::Active),
             "a block of the refused branch is active"
         );
