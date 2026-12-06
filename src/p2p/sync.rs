@@ -363,14 +363,18 @@ impl SyncState {
     /// Return the current download window: the range of heights that should
     /// be requested from peers.
     pub fn download_window(&self, chain: &Blockchain) -> (u64, u64) {
-        self.download_window_from(chain.height() + 1)
+        self.download_window_from(chain.height().saturating_add(1))
     }
 
     /// The download window that starts at `start`. A branch that leaves our
     /// chain BELOW our tip has to be downloaded from its first block, which is
     /// lower than `height + 1` (see `Network::request_blocks_from_peers`).
     pub fn download_window_from(&self, start: u64) -> (u64, u64) {
-        let end = std::cmp::min(start + BLOCK_DOWNLOAD_WINDOW, self.best_known_height + 1);
+        // `best_known_height` comes from a peer: it can be u64::MAX.
+        let end = std::cmp::min(
+            start.saturating_add(BLOCK_DOWNLOAD_WINDOW),
+            self.best_known_height.saturating_add(1),
+        );
         (start, end)
     }
 
@@ -1282,7 +1286,24 @@ fn apply_new_branch(
 ) -> Result<(), StepError> {
     rollback_inner(chain, ancestor_height)
         .map_err(|e| StepError::Failed(format!("reorganize: state rollback failed: {}", e)))?;
+    // Cumulative supply of the NEW branch. `validation::validate_block` makes
+    // this check for a block that extends the active tip, but a branch switch
+    // does not pass through it. After the rollback `chain.chain` ends at the
+    // parent of the first new block, so the sum below is the supply of that
+    // parent branch, never the supply of the blocks that are being abandoned.
+    // Only the subsidy is new money; the fees inside `reward` already exist.
+    let mut minted = chain.circulating_supply();
     for block in new_blocks {
+        minted = match minted.checked_add(block.subsidy) {
+            Some(v) if v <= crate::consensus::spec::MAX_SUPPLY => v,
+            _ => {
+                return Err(StepError::Rejected(format!(
+                    "reorg block {} rejected: [E041] the supply of its branch would exceed MAX_SUPPLY {}",
+                    block.index,
+                    crate::consensus::spec::MAX_SUPPLY
+                )))
+            }
+        };
         // The state now reflects the parent of this block, so the
         // per-transaction state checks (nonce and mature balance) can
         // be run here against the correct state.

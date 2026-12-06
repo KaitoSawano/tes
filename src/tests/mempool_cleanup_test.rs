@@ -316,3 +316,239 @@ fn a_reorganization_that_changes_nothing_keeps_every_pending_transaction() {
         assert_eq!(before, after);
     });
 }
+
+// ------------------------------------------------------------ key rotation
+//
+// Every transaction announces the key of the next one (`next_auth_hash`), so a
+// sender's pending entries form a chain of keys: entry n+1 must present the key
+// that entry n announced. When a block confirms ANOTHER transaction with the
+// same nonce (it announces another next key), the key chain of the pending
+// entries is broken: they have the right nonce but can never be mined.
+
+/// Write the account of `from` with an explicit active auth hash.
+fn set_account_with_auth(chain: &mut Blockchain, from: &str, balance: u64, nonce: u64, auth: &[u8]) {
+    chain
+        .state
+        .update_account(
+            from,
+            &Account {
+                nonce,
+                balance,
+                immature_rewards: BTreeMap::new(),
+                code: Vec::new(),
+                storage: BTreeMap::new(),
+                auth_hash: auth.to_vec(),
+            },
+        )
+        .expect("write account");
+}
+
+/// The auth hash of key number `n` of the wallet.
+fn key_hash(w: &Wallet, n: u64) -> Vec<u8> {
+    let key = w.kp.key_at(n).expect("key");
+    address::pubkey_hash20(&key.public_key).expect("hash").to_vec()
+}
+
+/// A valid transaction signed with key number `key_no` that announces `next`
+/// as the following key (`Transaction::sign` always uses key `nonce` and
+/// announces key `nonce + 1`).
+fn signed_with_key(w: &Wallet, to: &str, amount: u64, nonce: u64, key_no: u64, next: &[u8]) -> Transaction {
+    let mut tx = Transaction::new(&w.from, to, amount, FEE, nonce);
+    let current = w.kp.key_at(key_no).expect("key");
+    tx.public_key = current.public_key.clone();
+    tx.next_auth_hash = next.to_vec();
+    let msg = hex::decode(tx.signing_hash()).expect("hash");
+    tx.signature = xepay::ed25519::sign::sign(&current.secret_key, &msg).expect("sign");
+    tx.txid = tx.compute_txid();
+    tx
+}
+
+/// Key number `nonce`, announcing `next` (the normal key of that nonce, with a
+/// different next key).
+fn signed_announcing(w: &Wallet, to: &str, amount: u64, nonce: u64, next: &[u8]) -> Transaction {
+    signed_with_key(w, to, amount, nonce, nonce, next)
+}
+
+#[test]
+#[serial]
+fn two_consecutive_rotating_transactions_both_stay() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let w = wallet(&mut chain, 1_000_000_000, 0);
+        let to = receiver();
+        let t0 = signed(&w, &to, 100_000_000, 0); // key 0, announces key 1
+        let t1 = signed(&w, &to, 100_000_000, 1); // key 1, announces key 2
+        chain.add_transaction_checked(t0.clone()).expect("t0");
+        chain.add_transaction_checked(t1.clone()).expect("t1 follows the key announced by t0");
+
+        assert!(chain.prune_mempool_with_reasons().is_empty());
+        assert_eq!(txids(&chain), vec![t0.txid.clone(), t1.txid.clone()]);
+
+        // t0 is mined: the account now expects key 1, which is what t1 presents.
+        chain.mine_pending().expect("a block");
+        assert_eq!(chain.nonce_of(&w.from), 2, "both were mined in the same block");
+    });
+}
+
+#[test]
+#[serial]
+fn the_next_transaction_stays_after_the_block_confirmed_its_predecessor() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let w = wallet(&mut chain, 1_000_000_000, 0);
+        let to = receiver();
+        let t0 = signed(&w, &to, 100_000_000, 0);
+        let t1 = signed(&w, &to, 100_000_000, 1);
+        chain.mempool.push(t0.clone());
+        chain.mempool.push(t1.clone());
+
+        // The block confirmed t0: nonce 1, active auth hash = the key t0 announced.
+        set_account_with_auth(&mut chain, &w.from, 899_000_000, 1, &t0.next_auth_hash);
+        let removed = chain.prune_mempool_with_reasons();
+        assert_eq!(removed, vec![(t0.txid.clone(), PruneReason::NonceAlreadyUsed)]);
+        assert_eq!(txids(&chain), vec![t1.txid.clone()], "t1 uses the correct key and stays");
+    });
+}
+
+#[test]
+#[serial]
+fn a_block_that_rotated_to_another_key_drops_the_entries_built_on_the_old_key() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let w = wallet(&mut chain, 1_000_000_000, 0);
+        let to = receiver();
+        // t0 and t1/t2 form the key chain 0 -> 1 -> 2 -> 3.
+        let t0 = signed(&w, &to, 10_000_000, 0);
+        let t1 = signed(&w, &to, 10_000_000, 1);
+        let t2 = signed(&w, &to, 10_000_000, 2);
+        // The transaction that the block really confirmed: same nonce and key
+        // as t0 but it announces another next key (not key 1).
+        let other_next = key_hash(&w, 50);
+        let t0_other = signed_announcing(&w, &to, 20_000_000, 0, &other_next);
+        assert_ne!(t0_other.next_auth_hash, t0.next_auth_hash);
+        chain.mempool.push(t0.clone());
+        chain.mempool.push(t1.clone());
+        chain.mempool.push(t2.clone());
+
+        // State after the block: nonce 1, active key = what t0_other announced.
+        set_account_with_auth(&mut chain, &w.from, 1_000_000_000 - 20_000_000 - FEE, 1, &t0_other.next_auth_hash);
+
+        let removed = chain.prune_mempool_with_reasons();
+        assert_eq!(
+            removed,
+            vec![
+                (t0.txid.clone(), PruneReason::NonceAlreadyUsed),
+                // right nonce, but it presents key 1 and the account expects key 50
+                (t1.txid.clone(), PruneReason::AuthHashMismatch),
+                // built on t1: evaluated again, it can not be mined either
+                (t2.txid.clone(), PruneReason::FollowsDroppedTx),
+            ]
+        );
+        assert!(chain.mempool.is_empty());
+    });
+}
+
+#[test]
+#[serial]
+fn entries_that_present_the_key_the_new_block_announced_stay() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let w = wallet(&mut chain, 1_000_000_000, 0);
+        let to = receiver();
+        let t0 = signed(&w, &to, 10_000_000, 0);
+        // The block confirmed another nonce-0 transaction that announced key 50.
+        let t0_other = signed_announcing(&w, &to, 20_000_000, 0, &key_hash(&w, 50));
+        // The wallet continues from there: key 50 at nonce 1 (announces key 51),
+        // key 51 at nonce 2 (announces key 52).
+        let t1 = signed_with_key(&w, &to, 10_000_000, 1, 50, &key_hash(&w, 51));
+        let t2 = signed_with_key(&w, &to, 10_000_000, 2, 51, &key_hash(&w, 52));
+        for t in [&t0, &t1, &t2] {
+            chain.mempool.push(t.clone());
+        }
+
+        set_account_with_auth(&mut chain, &w.from, 1_000_000_000 - 20_000_000 - FEE, 1, &t0_other.next_auth_hash);
+        let removed = chain.prune_mempool_with_reasons();
+        assert_eq!(removed, vec![(t0.txid.clone(), PruneReason::NonceAlreadyUsed)]);
+        assert_eq!(
+            txids(&chain),
+            vec![t1.txid.clone(), t2.txid.clone()],
+            "the key chain 50 -> 51 -> 52 is intact: both stay"
+        );
+    });
+}
+
+#[test]
+#[serial]
+fn a_broken_key_in_the_middle_of_the_chain_drops_only_the_rest_of_that_sender() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let w = wallet(&mut chain, 1_000_000_000, 0);
+        let to = receiver();
+        // t1 is fine (key 0 announces key 1 on chain), t2 presents key 5 instead
+        // of the key 2 that t1 announced, t3 follows t2.
+        let t1 = signed(&w, &to, 10_000_000, 1);
+        let t2 = signed_with_key(&w, &to, 10_000_000, 2, 5, &key_hash(&w, 6));
+        let t3 = signed_with_key(&w, &to, 10_000_000, 3, 6, &key_hash(&w, 7));
+        // account: nonce 1, key 1 expected
+        set_account(&mut chain, &w.kp, &w.from, 1_000_000_000, 1);
+        for t in [&t1, &t2, &t3] {
+            chain.mempool.push(t.clone());
+        }
+        let removed = chain.prune_mempool_with_reasons();
+        assert_eq!(
+            removed,
+            vec![
+                (t2.txid.clone(), PruneReason::AuthHashMismatch),
+                (t3.txid.clone(), PruneReason::FollowsDroppedTx),
+            ]
+        );
+        assert_eq!(txids(&chain), vec![t1.txid.clone()]);
+    });
+}
+
+#[test]
+#[serial]
+fn cleanup_after_a_key_change_does_not_touch_other_senders() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let a = wallet(&mut chain, 1_000_000_000, 0);
+        let b = wallet(&mut chain, 1_000_000_000, 0);
+        let to = receiver();
+        let a0 = signed(&a, &to, 10_000_000, 0);
+        let a1 = signed(&a, &to, 10_000_000, 1);
+        let b0 = signed(&b, &to, 10_000_000, 0);
+        let b1 = signed(&b, &to, 10_000_000, 1);
+        for t in [&a0, &a1, &b0, &b1] {
+            chain.mempool.push(t.clone());
+        }
+        let a_other = signed_announcing(&a, &to, 20_000_000, 0, &key_hash(&a, 50));
+        set_account_with_auth(&mut chain, &a.from, 1_000_000_000 - 20_000_000 - FEE, 1, &a_other.next_auth_hash);
+
+        let removed = chain.prune_mempool_with_reasons();
+        assert_eq!(
+            removed,
+            vec![
+                (a0.txid.clone(), PruneReason::NonceAlreadyUsed),
+                (a1.txid.clone(), PruneReason::AuthHashMismatch),
+            ]
+        );
+        assert_eq!(txids(&chain), vec![b0.txid.clone(), b1.txid.clone()], "the other sender is untouched");
+    });
+}
+
+#[test]
+#[serial]
+fn an_entry_with_a_key_the_account_does_not_expect_is_removed_at_the_expected_nonce() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let a = wallet(&mut chain, 1_000_000_000, 0);
+        let to = receiver();
+        // A pending entry with a key that the account does not expect.
+        let bad = signed_announcing(&a, &to, 900_000_000, 0, &key_hash(&a, 7));
+        set_account_with_auth(&mut chain, &a.from, 1_000_000_000, 0, &key_hash(&a, 9));
+        chain.mempool.push(bad.clone());
+        let removed = chain.prune_mempool_with_reasons();
+        assert_eq!(removed, vec![(bad.txid.clone(), PruneReason::AuthHashMismatch)]);
+        assert!(chain.mempool.is_empty());
+    });
+}

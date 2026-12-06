@@ -1595,12 +1595,12 @@ impl Network {
             chain
                 .chain
                 .iter()
-                .find(|b| b.index + 1 == first.index && b.hash == first.previous_hash)
+                .find(|b| b.index.checked_add(1) == Some(first.index) && b.hash == first.previous_hash)
                 .cloned()
                 .or_else(|| {
                     self.header_tree
                         .get(&first.previous_hash)
-                        .filter(|b| b.index + 1 == first.index)
+                        .filter(|b| b.index.checked_add(1) == Some(first.index))
                         .cloned()
                 })
         };
@@ -1640,7 +1640,7 @@ impl Network {
         let verifiable = headers.iter().all(|h| h.hash_is_header_only());
         let mut last_index = headers.iter().map(|h| h.index).max().unwrap_or(0);
         if !verifiable {
-            last_index = last_index.min(our_height + MAX_HEADERS_RESULTS);
+            last_index = last_index.min(our_height.saturating_add(MAX_HEADERS_RESULTS));
         }
         self.sync_state.best_known_height = self.sync_state.best_known_height.max(last_index);
 
@@ -2070,11 +2070,11 @@ fn build_headers_response(chain: &Blockchain, loc: &BlockLocator) -> Vec<Block> 
     // peer used to burn a lot of CPU while the chain lock was held.
     for h in loc.locator_hashes.iter().take(101) {
         if let Some(b) = chain.chain.iter().find(|b| &b.hash == h) {
-            start = b.index + 1;
+            start = b.index.saturating_add(1);
             break;
         }
     }
-    let end = (start + MAX_HEADERS_RESULTS).min(chain.chain.len() as u64);
+    let end = start.saturating_add(MAX_HEADERS_RESULTS).min(chain.chain.len() as u64);
     // FIX (sync stall): stop adding headers once the response would be larger
     // than MAX_HEADERS_RESPONSE_BYTES (the miner key and signature make each
     // header several KB). At least one header is always returned.

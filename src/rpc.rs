@@ -1894,7 +1894,10 @@ impl RpcHandler {
             ) = {
                 let mut chain = self.state.chain.blocking_write();
                 let prev = chain.chain.last().unwrap().clone();
-                let next_index = prev.index + 1;
+                let next_index = match prev.index.checked_add(1) {
+                    Some(v) => v,
+                    None => return RpcResponse::err("block index overflow"),
+                };
                 let subsidy = Blockchain::calculate_reward(next_index);
 
                 if chain.circulating_supply().saturating_add(subsidy) > consensus::max_supply() {

@@ -237,7 +237,7 @@ impl HeaderTree {
             }
             out.push(cur.hash.clone());
             match self.get(&cur.previous_hash) {
-                Some(p) if p.index + 1 == cur.index => cur = p,
+                Some(p) if p.index.checked_add(1) == Some(cur.index) => cur = p,
                 _ => break,
             }
         }
@@ -374,7 +374,7 @@ impl HeaderTree {
                 return (out, true);
             }
             match self.get(&cur.previous_hash) {
-                Some(p) if p.index + 1 == cur.index => {
+                Some(p) if p.index.checked_add(1) == Some(cur.index) => {
                     out.push(p);
                     cur = p;
                 }

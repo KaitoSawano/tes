@@ -39,6 +39,7 @@ mod state_root_test;
 mod storage_audit_test;
 mod storage_durability_test;
 mod storage_test;
+mod supply_reorg_test;
 mod uncle_test;
 mod validation_test;
 mod wire_hardening_test;

@@ -464,6 +464,10 @@ pub enum PruneReason {
     /// An earlier entry of the same sender was dropped, so this one can not be
     /// mined either (it needs that entry first).
     FollowsDroppedTx,
+    /// The key it presents is not the key the sender's account expects at this
+    /// nonce (a block rotated the key to another one, so the pending chain of
+    /// keys built on the old key can never be mined).
+    AuthHashMismatch,
 }
 
 impl PruneReason {
@@ -476,6 +480,7 @@ impl PruneReason {
             PruneReason::InsufficientBalance => "insufficient_balance",
             PruneReason::NonceExhausted => "nonce_exhausted",
             PruneReason::FollowsDroppedTx => "follows_dropped_tx",
+            PruneReason::AuthHashMismatch => "auth_hash_mismatch",
         }
     }
 }
@@ -1065,6 +1070,11 @@ impl Blockchain {
             };
             let mut expected = account.map(|a| a.nonce).unwrap_or(0); // next nonce the chain accepts from this sender
             let mut budget = u128::from(self.mature_balance_at(&sender, height)); // what the sender can still spend
+            // The key the next transaction must present: the account's active
+            // auth hash, advanced by every pending entry that is kept (each one
+            // announces the key of the next). `None` only for an address that
+            // cannot be decoded; such an entry never passed admission.
+            let mut auth = self.state.auth_hash_of(&sender);
             let mut stopped = false; // an earlier entry ended this sender's queue
             for tx in txs {
                 if stopped {
@@ -1087,6 +1097,15 @@ impl Blockchain {
                     stopped = true;
                     continue;
                 }
+                if let Some(active) = auth.as_ref() {
+                    if validation::rule_auth_hash_with(&tx, active).is_err() {
+                        // a block rotated the key: this entry (and every later one,
+                        // which is built on its key) can never be mined
+                        removed.push((tx.txid, PruneReason::AuthHashMismatch));
+                        stopped = true;
+                        continue;
+                    }
+                }
                 let cost = u128::from(tx.amount) + u128::from(tx.fee); // amount plus fee leaves the balance
                 if cost > budget {
                     // not affordable: this and every later entry are dropped
@@ -1095,6 +1114,7 @@ impl Blockchain {
                     continue;
                 }
                 budget -= cost; // reserve the coins for this transaction
+                auth = Some(tx.next_auth_hash.clone()); // the next entry must use the key announced here
                 expected = match expected.checked_add(1) {
                     Some(v) => v, // the next transaction of this sender needs the next nonce
                     None => {
@@ -1601,7 +1621,10 @@ impl Blockchain {
 
     pub fn mine_pending(&mut self) -> Result<u64, String> {
         let prev = self.chain.last().unwrap().clone();
-        let next_index = prev.index + 1;
+        let next_index = prev
+            .index
+            .checked_add(1)
+            .ok_or_else(|| "block index overflow".to_string())?;
         let subsidy = Self::calculate_reward(next_index);
         let miner = prev.mined_for.clone();
 

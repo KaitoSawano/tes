@@ -650,7 +650,7 @@ pub fn rule_block_uncle_ancestry(chain: &Blockchain, block: &Block) -> Result<()
             ));
         }
         // Not already included by one of the blocks between the uncle and this block.
-        for j in (u.index + 1)..block.index {
+        for j in u.index.saturating_add(1)..block.index {
             if let Some(b) = at(j) {
                 if b.uncles.iter().any(|x| x.hash == u.hash) {
                     return Err(ValidationError::new(
@@ -1496,7 +1496,7 @@ pub fn validate_chain(chain: &mut Blockchain) -> Result<(), ValidationError> {
                 ),
             ));
         }
-        if cur_index != prev_index + 1 {
+        if prev_index.checked_add(1) != Some(cur_index) {
             return Err(ValidationError::new(
                 "E036",
                 format!(

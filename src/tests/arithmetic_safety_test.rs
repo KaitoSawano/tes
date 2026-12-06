@@ -245,3 +245,95 @@ fn integer_conversions_do_not_truncate() {
     assert_eq!(timestamp_secs(1_500), 1);
     assert_eq!(timestamp_secs(0), 0);
 }
+
+// ------------------------------------------- block index and header limits
+//
+// Values that come from a peer (a claimed height, a header index) can be
+// u64::MAX. A plain `+ 1` panics in a debug build and wraps to 0 in a release
+// build; each case below must give an error or a harmless value in both.
+
+#[test]
+#[serial]
+fn mining_on_a_tip_with_the_largest_index_is_an_error() {
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        chain.chain.last_mut().unwrap().index = u64::MAX;
+        let e = chain.mine_pending().expect_err("no block can follow index u64::MAX");
+        assert!(e.contains("overflow"), "{}", e);
+    });
+}
+
+#[test]
+fn the_download_window_survives_a_peer_that_claims_the_largest_height() {
+    use xepay::p2p::sync::{SyncState, BLOCK_DOWNLOAD_WINDOW};
+    let mut sync = SyncState::new();
+    sync.best_known_height = u64::MAX; // `best_known_height + 1` wrapped to 0
+    let (start, end) = sync.download_window_from(10);
+    assert_eq!(start, 10);
+    assert_eq!(end, 10 + BLOCK_DOWNLOAD_WINDOW, "the window is still one window long");
+
+    // A start at the very end of the range gives an empty window, not a wrap.
+    let (start, end) = sync.download_window_from(u64::MAX);
+    assert_eq!((start, end), (u64::MAX, u64::MAX));
+}
+
+#[test]
+fn a_header_with_the_largest_index_is_not_the_parent_of_index_zero() {
+    use xepay::p2p::header_tree::HeaderTree;
+    // `p.index + 1 == cur.index` wrapped: index u64::MAX looked like the parent
+    // of a header with index 0, so the best path went through both.
+    let header = |name: &str, index: u64, parent: &str, work: u128| {
+        let mut b = Block::genesis();
+        b.index = index;
+        b.hash = name.to_string();
+        b.previous_hash = parent.to_string();
+        b.chainwork = work;
+        b.transactions.clear();
+        b
+    };
+    let mut t = HeaderTree::new();
+    assert!(t.insert(header("A", u64::MAX, "ROOT", 5)));
+    assert!(t.insert(header("B", 0, "A", 9)));
+    t.refresh_best();
+    let path: Vec<String> = t.best_path().into_iter().map(|b| b.hash).collect();
+    assert_eq!(path, vec!["B".to_string()], "B must not be connected to A");
+}
+
+// ------------------------------------------------------ account balances
+
+#[test]
+#[serial]
+fn the_immature_balance_adds_up_without_wrapping() {
+    use std::collections::BTreeMap;
+    use xepay::ed25519::{address, keypair::KeyPair};
+    use xepay::storage::Account;
+    with_temp_datadir(|| {
+        let mut chain = Blockchain::new();
+        let kp = KeyPair::generate().expect("keypair");
+        let addr = address::address_from_public_key(&kp.public_key).expect("address");
+        let now = 100u64;
+        assert!(rules::coinbase_maturity_at(now) > 0, "rewards must take time to mature");
+        // Two entries that are both still immature. Their sum does not fit u64:
+        // `sum()` panicked (debug) or wrapped to 4 (release).
+        let mut immature = BTreeMap::new();
+        immature.insert(now, u64::MAX);
+        immature.insert(now - 1, 5u64);
+        chain
+            .state
+            .update_account(
+                &addr,
+                &Account {
+                    nonce: 0,
+                    balance: 0,
+                    immature_rewards: immature,
+                    code: Vec::new(),
+                    storage: BTreeMap::new(),
+                    auth_hash: Vec::new(),
+                },
+            )
+            .expect("write account");
+        assert_eq!(chain.state.immature_balance_of(&addr, now), u64::MAX);
+        // The same account in the total balance: saturated, not wrapped.
+        assert_eq!(chain.state.balance_of(&addr), u64::MAX);
+    });
+}

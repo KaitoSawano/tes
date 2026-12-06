@@ -650,7 +650,9 @@ impl StateDB {
                     .iter()
                     .filter(|(height, _)| current_height < height.saturating_add(maturity))
                     .map(|(_, amount)| *amount)
-                    .sum()
+                    // Same fold as `balance_of`: a plain `sum()` panics in a debug
+                    // build and wraps (reports too little) in a release build.
+                    .fold(0u64, |acc, x| acc.saturating_add(x))
             }
             _ => 0,
         }
