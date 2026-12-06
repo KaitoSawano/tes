@@ -15,7 +15,7 @@ use xepay::blockchain::Blockchain;
 use xepay::p2p::header_tree::{Admit, HeaderTree};
 use xepay::p2p::sync::{rollback_to_height, switch_branch, BlockOutcome, SyncState};
 
-use super::branch_support::{mine_for, miner_address};
+use super::branch_support::{mine_for_pow, miner_address};
 
 static ENV_MUTEX: Mutex<()> = Mutex::new(());
 
@@ -53,11 +53,12 @@ fn a_heavier_competitor_is_stored_downloaded_and_wins_the_chain_selection() {
         let ours: Vec<Block> = chain.chain.clone();
         std::thread::sleep(Duration::from_millis(20));
         rollback_to_height(&mut chain, 1).expect("rollback");
-        // The competitor is mined for a payable address: its blocks go through
-        // the full block validation below.
+        // The competitor is mined for a payable address and meets its proof of
+        // work (also with `skip-pow`): its blocks go through the full block
+        // validation below.
         let miner = miner_address();
         for _ in 0..4 {
-            mine_for(&mut chain, &miner);
+            mine_for_pow(&mut chain, &miner);
         }
         let rival: Vec<Block> = chain.chain[2..].to_vec(); // heights 2..=5
         assert_eq!(rival.len(), 4);

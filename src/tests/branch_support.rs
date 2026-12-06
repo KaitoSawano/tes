@@ -12,6 +12,7 @@
 
 use xepay::block::Block;
 use xepay::blockchain::Blockchain;
+use xepay::consensus::rules;
 use xepay::ed25519::{address, keypair::KeyPair};
 use xepay::pow;
 
@@ -23,7 +24,23 @@ pub fn miner_address() -> String {
 
 /// Mine one block on top of the active tip for `miner` and connect it, the way
 /// `mine_pending` and the `generate` RPC do, but with a payable `mined_for`.
+/// With the `skip-pow` feature `pow::mine` does no work, so the block does NOT
+/// meet its proof of work; use `mine_for_pow` for a block that goes through
+/// `process_block`.
 pub fn mine_for(chain: &mut Blockchain, miner: &str) -> Block {
+    mine_block(chain, miner, false)
+}
+
+/// Same as `mine_for`, and the block really meets its proof of work, also with
+/// the `skip-pow` feature: the nonce is searched here, with the same rule the
+/// validation applies (`pow::block_meets_pow`). The validation is not changed.
+/// This is the legacy header-hash rule, which is the rule below the Xephash
+/// activation height (the heights these tests use).
+pub fn mine_for_pow(chain: &mut Blockchain, miner: &str) -> Block {
+    mine_block(chain, miner, true)
+}
+
+fn mine_block(chain: &mut Blockchain, miner: &str, real_pow: bool) -> Block {
     let prev = chain.chain.last().expect("a tip").clone();
     let next_index = prev.index + 1;
     let subsidy = Blockchain::calculate_reward(next_index);
@@ -44,6 +61,19 @@ pub fn mine_for(chain: &mut Blockchain, miner: &str) -> Block {
     .expect("block")
     .with_state_root(root);
     assert!(pow::mine(&mut block, chain.nbits), "mining failed");
+    if real_pow && !pow::block_meets_pow(&block) {
+        assert!(
+            !rules::xephash_active(next_index),
+            "this helper searches the header-hash rule only"
+        );
+        loop {
+            block.hash = block.calculate_hash();
+            if pow::block_meets_pow(&block) {
+                break;
+            }
+            block.nonce = block.nonce.checked_add(1).expect("nonce space exhausted");
+        }
+    }
     chain.connect_block(&block).expect("connect the mined block");
     chain.chain.push(block.clone());
     chain.adjust_difficulty();
