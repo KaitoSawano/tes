@@ -32,7 +32,7 @@ use crate::transaction::Transaction; // Genesis transactions and the key encodin
 // ----------------------------------------------------------------------
 
 // The message embedded in the genesis coinbase transaction.
-pub const GENESIS_MESSAGE: &str = "XEPAY Genesis - 2026";
+pub const GENESIS_MESSAGE: &str = "ID Today 01/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code";
 // The secret embedded in the genesis secret transaction.
 pub const GENESIS_SECRET: &str =
     "ID Today 01/Des/2026 Aldianokto, Chaos in the Treasury, Order in the Code";
