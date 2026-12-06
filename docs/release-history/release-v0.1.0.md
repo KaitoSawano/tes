@@ -1,4 +1,4 @@
-# XEPAY Release History - v0.3.0
+# XEPAY Release History - v0.1.0
 
 This release is a major milestone for XEPAY. Signatures now use **Ed25519** with auto key-rotation, we optimized transaction storage size by 50%, and introduced a **Dynamic Fee Market** to defend against spam attacks.
 
@@ -28,5 +28,5 @@ This release is a major milestone for XEPAY. Signatures now use **Ed25519** with
 
 ### ⚠️ Upgrade Notes (Breaking Changes)
 - **Genesis Reset:** Due to the signature algorithm change and block hashing method update, all genesis blocks (Mainnet, Testnet, Regtest) must be re-mined.
-- **Delete Old Datadir:** Old nodes attempting to run version 0.3.0 with a datadir from version 0.2.0 will refuse to start (genesis mismatch). Users **must** delete the `~/.xepay`, `~/.xepay-testnet`, or `~/.xepay-regtest` folders.
+- **Delete Old Datadir:** Old nodes attempting to run version 0.1.0 with a datadir from version alpha will refuse to start (genesis mismatch). Users **must** delete the `~/.xepay`, `~/.xepay-testnet`, or `~/.xepay-regtest` folders.
 - **RPC API Changes:** `getblocktemplate` now **requires** a `mining_address` parameter as the first argument. The `public_key` and `signature` formats in RPC output are now hex strings representing raw bytes.
